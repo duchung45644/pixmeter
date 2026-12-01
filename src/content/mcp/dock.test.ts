@@ -49,6 +49,28 @@ it('tooltip follows the state', () => {
   expect(label()).toBe('mcp.connected');
   setStatus({ ...IDLE_STATUS, intent: true, connected: true, versionMismatch: true });
   expect(label()).toBe('mcp.outdated');
+  setStatus({ ...IDLE_STATUS, intent: true, rejected: true, rejectReason: 'bad token' });
+  expect(label()).toBe('mcp.rejected');
+});
+
+it('opening while waiting pokes the socket; Retry now pokes again', async () => {
+  setStatus({ ...IDLE_STATUS, intent: true, waiting: true });
+  vi.mocked(sendToBackground).mockClear();
+  await open();
+  expect(sendToBackground).toHaveBeenCalledWith('mcp_poke');
+  vi.mocked(sendToBackground).mockClear();
+  document.querySelector<HTMLButtonElement>('[data-action="mcp-retry-now"]')!.click();
+  expect(sendToBackground).toHaveBeenCalledWith('mcp_poke');
+});
+
+it('rejected shows why, the prompt and a Retry that reconnects', async () => {
+  setStatus({ ...IDLE_STATUS, intent: true, rejected: true, rejectReason: 'bad token' });
+  await open();
+  expect(document.querySelector('[data-mcp-rejected]')!.textContent).toContain('rejectedToken');
+  expect(document.querySelector('[data-mcp-reject-reason]')!.textContent).toBe('bad token');
+  expect(document.querySelector('[data-mcp-waiting]')).toBeNull();
+  document.querySelector<HTMLButtonElement>('[data-action="mcp-retry"]')!.click();
+  expect(sendToBackground).toHaveBeenCalledWith('mcp_connect');
 });
 
 it('idle: prompt with copy and a connect button', async () => {

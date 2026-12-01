@@ -3,10 +3,17 @@
   import { dockState } from '../../lib/mcp/status';
   import { CONNECTED_DOT, mcp } from './dock.svelte';
 
-  /** Dock icon with a status dot: none idle, amber waiting, green connected, red outdated. */
+  /** Dock icon with a status dot: none idle, amber waiting, green connected, red outdated,
+   *  red (no pulse) rejected. */
   let { size = 19 }: { size?: number } = $props();
   const s = $derived(dockState(mcp.status));
-  const DOT = { idle: '', waiting: '#F59E0B', connected: CONNECTED_DOT, outdated: '#EF4444' };
+  const DOT = {
+    idle: '',
+    waiting: '#F59E0B',
+    connected: CONNECTED_DOT,
+    outdated: '#EF4444',
+    rejected: '#EF4444',
+  };
 </script>
 
 <span class="relative grid place-items-center" data-mcp-state={s}>

@@ -441,7 +441,12 @@
     "waiting": "Waiting for agent",
     "connectHint": "Paste this into your AI agent to connect it:",
     "unknownAgent": "AI agent",
-    "waitingForAgent": "Waiting for your agent…"
+    "waitingForAgent": "Waiting for your agent…",
+    "rejected": "Agent refused",
+    "rejectedToken": "The MCP server refused the pairing token. Paste this prompt into your agent again (or match PIXMETER_MCP_TOKEN), then retry.",
+    "rejectedProtocol": "The MCP server speaks a different protocol version. Update the extension or the MCP server.",
+    "retry": "Retry",
+    "retryNow": "Retry now"
   },
   "vision": {
     "none": "Normal vision",

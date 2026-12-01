@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { NOT_CONNECTED } from '../src/bridge.ts';
 import { tabInUse } from '../src/hub.ts';
-import { Link } from '../src/link.ts';
+import { HUB_TOKEN, Link } from '../src/link.ts';
 import { PROTOCOL } from '../src/protocol.gen.ts';
 
 const TOKEN = 'A'.repeat(43);
@@ -172,10 +172,65 @@ describe('hub and sessions', () => {
     expect(a.connected).toBeNull();
   });
 
-  it('refuses a session with the wrong token', async () => {
+  it('refuses a session with the wrong token and says why', async () => {
     const port = await freePort();
     await link(port);
-    await expect(link(port, 'B'.repeat(43))).rejects.toThrow();
+    await expect(link(port, 'B'.repeat(43))).rejects.toThrow(HUB_TOKEN(port));
+  });
+
+  it('a hub that other sessions use keeps serving them after its own agent leaves', async () => {
+    const port = await freePort();
+    const a = await link(port);
+    const b = await link(port);
+    await fakeExt(port);
+    await until(() => !!b.connected);
+    let aClosed = false;
+    const closing = a.close({ lingerMs: Infinity }).then(() => (aClosed = true));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(aClosed).toBe(false);
+    expect(b.role).toBe('remote');
+    expect((await b.call('get_page_info', { tabId: 1 })).ok).toBe(true);
+    await b.close();
+    await closing; // the last session left: the hub shuts down after a short grace
+    expect(aClosed).toBe(true);
+  });
+
+  it('a call made during a handover waits for it instead of failing', async () => {
+    const port = await freePort();
+    const a = await link(port);
+    const b = await link(port);
+    const old = await fakeExt(port);
+    await until(() => !!b.connected);
+    await a.close();
+    old.ws.terminate();
+    await until(() => b.role === null); // b saw the hub go and is taking over
+    const r = b.call('list_tabs', {});
+    await until(() => b.role === 'hub');
+    await fakeExt(port, () => ({ tabs: [] }));
+    expect(await r).toEqual({ ok: true, data: { tabs: [] } });
+  });
+
+  it('tab ownership survives a handover', async () => {
+    const port = await freePort();
+    const a = await link(port);
+    const b = await link(port);
+    const c = await link(port);
+    await fakeExt(port);
+    await until(() => !!b.connected && !!c.connected);
+    await b.call('get_page_info', { tabId: 12 });
+    await c.call('get_page_info', { tabId: 15 });
+    await a.close();
+    await until(() => [b.role, c.role].includes('hub') && !!b.role && !!c.role);
+    await fakeExt(port);
+    await until(() => !!b.connected && !!c.connected);
+    expect(await c.call('get_page_info', { tabId: 12 })).toEqual({
+      ok: false,
+      error: tabInUse(12),
+    });
+    expect(await b.call('get_page_info', { tabId: 15 })).toEqual({
+      ok: false,
+      error: tabInUse(15),
+    });
   });
 
   it('refuses /agent from a web page (an Origin header)', async () => {

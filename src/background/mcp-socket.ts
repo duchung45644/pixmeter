@@ -2,6 +2,7 @@
  * WebSocket client to the local MCP server: connect, hello / welcome handshake, backoff, ping.
  * The wire format and the security rules are in lib/mcp/protocol.ts.
  */
+import { browser } from '#imports';
 import {
   HANDSHAKE_TIMEOUT_MS,
   mcpUrl,
@@ -14,14 +15,44 @@ import {
 } from '../lib/mcp/protocol';
 
 export const BACKOFF_MIN_MS = 1000;
-export const BACKOFF_MAX_MS = 30_000;
+/** Dialling 127.0.0.1 costs almost nothing: keep the wait short so a fresh server is found fast. */
+export const BACKOFF_MAX_MS = 4000;
+/**
+ * MV3 ends an idle worker after ~30 s and its setTimeout with it: this alarm wakes the worker (the
+ * restart runs initMcp) or pokes a live one. 0.5 min is Chrome's minimum period.
+ */
+export const RETRY_ALARM = 'mcp-retry';
+
+/**
+ * A reject the user can fix by re-pairing (anything but a protocol mismatch, which needs an
+ * upgrade). Same rule as isProtocolReject in lib/mcp/status.ts, so the UI and the retry agree.
+ */
+export const isTokenReject = (reason: string | null | undefined): boolean =>
+  !/protocol/i.test(reason ?? '');
+
+function setRetryAlarm(on: boolean): void {
+  try {
+    const alarms = browser.alarms;
+    if (!alarms) return;
+    if (on)
+      void Promise.resolve(alarms.create(RETRY_ALARM, { periodInMinutes: 0.5 })).catch(() => {});
+    else void Promise.resolve(alarms.clear(RETRY_ALARM)).catch(() => {});
+  } catch {
+    // no alarms permission (tests, other browsers): setTimeout still retries while awake
+  }
+}
+
+const live: { socket: McpSocket | null } = { socket: null };
+/** The retry alarm or a page asked to dial now (see McpSocket.poke). */
+export const pokeMcpSocket = (): void => live.socket?.poke();
 
 /**
  * - idle: stopped (no socket, no timer)
  * - connecting: dialling, or waiting to retry after a failure (the server is not running yet)
  * - handshake: socket open, hello sent, no welcome yet
  * - open: welcome received; calls are accepted
- * - rejected: the server refused the token; no retry until start() again
+ * - rejected: the server refused us (`rejectReason`); a bad token keeps a slow alarm retry,
+ *   a protocol mismatch waits for start()
  */
 export type SocketState = 'idle' | 'connecting' | 'handshake' | 'open' | 'rejected';
 
@@ -29,6 +60,8 @@ export interface SocketSnapshot {
   state: SocketState;
   serverVersion: string | null;
   client: AgentInfo | null;
+  /** The server's reason for the last reject ('bad token', 'unsupported protocol …'). */
+  rejectReason: string | null;
 }
 
 /** Sends the one result of a call; a no-op once that socket is gone. */
@@ -58,9 +91,11 @@ export class McpSocket {
   #handshake: ReturnType<typeof setTimeout> | undefined;
   #delay = BACKOFF_MIN_MS;
   #running = false;
-  #snap: SocketSnapshot = { state: 'idle', serverVersion: null, client: null };
+  #snap: SocketSnapshot = { state: 'idle', serverVersion: null, client: null, rejectReason: null };
 
-  constructor(private readonly opts: McpSocketOptions) {}
+  constructor(private readonly opts: McpSocketOptions) {
+    live.socket = this;
+  }
 
   get snapshot(): SocketSnapshot {
     return { ...this.#snap };
@@ -76,13 +111,27 @@ export class McpSocket {
     void this.#connect();
   }
 
+  /**
+   * Dial now if we are waiting to retry (a page opened the popover, or the retry alarm fired).
+   * No-op when stopped, already dialling / open, or rejected for anything but the token.
+   */
+  poke(): void {
+    if (!this.#running || this.#ws) return;
+    if (this.#snap.state === 'rejected' && !isTokenReject(this.#snap.rejectReason)) return;
+    this.#delay = BACKOFF_MIN_MS;
+    clearTimeout(this.#retry);
+    this.#retry = undefined;
+    void this.#connect();
+  }
+
   /** Close and forget: no socket, no timer. */
   stop(): void {
     this.#running = false;
     clearTimeout(this.#retry);
     this.#retry = undefined;
     this.#drop();
-    this.#set({ state: 'idle', serverVersion: null, client: null });
+    setRetryAlarm(false);
+    this.#set({ state: 'idle', serverVersion: null, client: null, rejectReason: null });
   }
 
   #set(patch: Partial<SocketSnapshot>): void {
@@ -110,7 +159,7 @@ export class McpSocket {
   }
 
   async #connect(): Promise<void> {
-    this.#set({ state: 'connecting', serverVersion: null, client: null });
+    this.#set({ state: 'connecting', serverVersion: null, client: null, rejectReason: null });
     let token: string;
     try {
       token = await this.opts.token();
@@ -147,10 +196,20 @@ export class McpSocket {
           clearTimeout(this.#handshake);
           this.#handshake = undefined;
           this.#delay = BACKOFF_MIN_MS;
+          setRetryAlarm(false);
           this.#set({ state: 'open', serverVersion: f.serverVersion, client: f.client });
         } else if (f.type === 'reject') {
           this.#drop();
-          this.#set({ state: 'rejected', serverVersion: null, client: null });
+          clearTimeout(this.#retry);
+          this.#retry = undefined;
+          // a restarted server with the right token is picked up by the alarm; a mismatch is not
+          setRetryAlarm(isTokenReject(f.reason));
+          this.#set({
+            state: 'rejected',
+            serverVersion: null,
+            client: null,
+            rejectReason: f.reason ?? null,
+          });
         }
         return; // nothing else counts before welcome (a call gets no reply)
       }
@@ -173,7 +232,8 @@ export class McpSocket {
   #lost(): void {
     this.#drop();
     if (!this.#running) return;
-    this.#set({ state: 'connecting', serverVersion: null, client: null });
+    this.#set({ state: 'connecting', serverVersion: null, client: null, rejectReason: null });
+    setRetryAlarm(true);
     clearTimeout(this.#retry);
     const wait = this.#delay;
     this.#delay = Math.min(BACKOFF_MAX_MS, this.#delay * 2);

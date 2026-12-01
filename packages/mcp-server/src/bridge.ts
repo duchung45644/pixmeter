@@ -42,6 +42,13 @@ export interface BridgeOptions {
   log?: (msg: string) => void;
   /** The extension connected or disconnected (the hub tells its agent sessions). */
   onChange?: () => void;
+  /**
+   * How long a call waits for the extension to come back after a drop (or, with `expectExtension`,
+   * after this bridge started) before it fails.
+   */
+  reconnectWaitMs?: number;
+  /** This bridge took over from a hub that held the extension: wait for it to reconnect. */
+  expectExtension?: boolean;
 }
 
 /** Other agent sessions attach here (see hub.ts); only processes on this machine, never a web page. */
@@ -61,6 +68,20 @@ interface Pending {
 
 export const NOT_CONNECTED =
   'The Pixmeter extension is not connected. Ask the user to open Pixmeter and press Connect (MCP).';
+export const RECONNECTING =
+  'The Pixmeter extension dropped its connection and has not come back yet; it usually reconnects ' +
+  'on its own within seconds. Retry in a few seconds; if it keeps failing, ask the user to open ' +
+  'Pixmeter and press Connect (MCP).';
+export const REJECTED = (reason: string) =>
+  /token/.test(reason)
+    ? `The Pixmeter extension tried to connect but was refused (${reason}): it holds a different token ` +
+      'than this MCP server. Ask the user to copy the current setup from Pixmeter (MCP) into the agent ' +
+      'config, restart the agent, then press Connect.'
+    : `The Pixmeter extension tried to connect but was refused (${reason}). Update the extension or ` +
+      '@pixmeter/mcp-server so both speak the same protocol, then press Connect (MCP).';
+export const TIMED_OUT = (command: string, ms: number) =>
+  `${command} got no answer from the extension within ${ms < 1000 ? `${ms}ms` : `${Math.round(ms / 1000)}s`}. The page may be ` +
+  'busy or the browser asleep: retry once, then run ping to check that Pixmeter is connected.';
 
 /** Constant-time token comparison (equal-length buffers, no early exit). */
 export function tokenMatches(expected: string, got: unknown): boolean {
@@ -94,6 +115,11 @@ export class Bridge {
   #pending = new Map<CallId, Pending>();
   #nextId = 1;
   #ping: ReturnType<typeof setInterval> | undefined;
+  #everConnected = false;
+  #lastReject: string | null = null;
+  /** Until when calls wait for the extension to (re)connect. */
+  #waitUntil = 0;
+  readonly #waiters = new Set<() => void>();
 
   constructor(opts: BridgeOptions) {
     this.#o = {
@@ -104,8 +130,20 @@ export class Bridge {
         (SLOW_TYPES.includes(c) ? SLOW_TIMEOUT_MS : CALL_TIMEOUT_MS) + this.#o.graceMs,
       pingMs: PING_INTERVAL_MS,
       handshakeMs: HANDSHAKE_TIMEOUT_MS,
+      reconnectWaitMs: 5000,
+      expectExtension: false,
       ...opts,
     };
+    if (this.#o.expectExtension) {
+      this.#everConnected = true;
+      this.#waitUntil = Date.now() + this.#o.reconnectWaitMs;
+    }
+  }
+
+  /** Why no extension is connected, worded for the agent. */
+  notConnectedMessage(): string {
+    if (this.#lastReject) return REJECTED(this.#lastReject);
+    return this.#everConnected ? RECONNECTING : NOT_CONNECTED;
   }
 
   get connected(): ExtensionInfo | null {
@@ -151,9 +189,13 @@ export class Bridge {
   async close(): Promise<void> {
     clearInterval(this.#ping);
     this.#failAll(ERR.disconnected);
+    this.#waitUntil = 0;
+    this.#wake();
+    // stop listening first, so a newcomer gets a refused connection and can become the hub
+    const closed = new Promise<void>((r) => (this.#http ? this.#http.close(() => r()) : r()));
     for (const ws of this.#wss?.clients ?? []) ws.terminate();
     this.#wss?.close();
-    await new Promise<void>((r) => (this.#http ? this.#http.close(() => r()) : r()));
+    await closed;
     this.#http = null;
   }
 
@@ -164,19 +206,37 @@ export class Bridge {
   }
 
   /** Run one command in the extension. Payload must already be validated. */
-  call(command: McpType, payload: unknown): Promise<CallOutcome> {
+  async call(command: McpType, payload: unknown): Promise<CallOutcome> {
+    if ((!this.#ext || !this.#extInfo) && Date.now() < this.#waitUntil) await this.#waitForExt();
     const ws = this.#ext;
-    if (!ws || !this.#extInfo) return Promise.resolve({ ok: false, error: NOT_CONNECTED });
+    if (!ws || !this.#extInfo) return { ok: false, error: this.notConnectedMessage() };
     const id = this.#nextId++;
     const ms = this.#o.timeoutMs(command);
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.#pending.delete(id);
-        resolve({ ok: false, error: `${command} got no answer from the extension in time.` });
+        resolve({ ok: false, error: TIMED_OUT(command, ms) });
       }, ms);
       this.#pending.set(id, { resolve, timer });
       this.#send(ws, { type: 'call', id, command, payload });
     });
+  }
+
+  /** Wait until an extension is adopted or the reconnect window ends. */
+  #waitForExt(): Promise<void> {
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        this.#waiters.delete(done);
+        resolve();
+      };
+      const timer = setTimeout(done, Math.max(0, this.#waitUntil - Date.now()));
+      this.#waiters.add(done);
+    });
+  }
+
+  #wake(): void {
+    for (const w of [...this.#waiters]) w();
   }
 
   #upgrade(wss: WebSocketServer, req: IncomingMessage, socket: Duplex, head: Buffer): void {
@@ -219,6 +279,7 @@ export class Bridge {
         if (reason) {
           this.#send(ws, { type: 'reject', reason });
           ws.close();
+          this.#lastReject = reason;
           this.#o.log?.(`rejected the extension: ${reason}`);
           return;
         }
@@ -248,6 +309,7 @@ export class Bridge {
       this.#extInfo = null;
       clearInterval(this.#ping);
       this.#failAll(ERR.disconnected);
+      this.#waitUntil = Date.now() + this.#o.reconnectWaitMs;
       this.#o.log?.('extension disconnected');
       this.#o.onChange?.();
     });
@@ -259,6 +321,9 @@ export class Bridge {
     const old = this.#ext;
     this.#ext = ws;
     this.#extInfo = info;
+    this.#everConnected = true;
+    this.#lastReject = null;
+    this.#waitUntil = 0;
     if (old) {
       this.#failAll(ERR.disconnected);
       old.close();
@@ -268,6 +333,7 @@ export class Bridge {
     this.#ping = setInterval(() => this.#send(this.#ext, { type: 'ping' }), this.#o.pingMs);
     this.#o.log?.(`extension connected (Pixmeter ${info.extVersion})`);
     this.#o.onChange?.();
+    this.#wake();
   }
 
   #failAll(error: string): void {

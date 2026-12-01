@@ -73,29 +73,94 @@ export async function agentMayEnable(): Promise<boolean> {
 }
 
 const ENABLE_WAIT_MS = 5000;
+const LOAD_WAIT_MS = 20_000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Turn Pixmeter on in the tab (no-op when on); resolves once the page answers. */
-async function turnOn(tabId: number): Promise<CallOutcome> {
-  const tab = await browser.tabs.get(tabId).catch(() => undefined);
-  if (!tab) return fail(`No tab with id ${tabId}.`);
-  if (!isInjectable(tab.url)) return fail(ERR.notInjectable);
-  if (await isPixmeterTab(tabId)) return { ok: true, data: { success: true, alreadyOn: true } };
-  if (!(await agentMayEnable())) return fail(ERR.autoEnableOff);
-  if (!enableTab) return fail('Pixmeter is starting up; try again.');
-  try {
-    await enableTab(tabId);
-  } catch (e) {
-    return fail(`Could not turn Pixmeter on: ${String((e as Error)?.message ?? e)}`);
+/** The tab once it has finished loading, or why not (closed, or still loading after `ms`). */
+async function waitForLoad(
+  tabId: number,
+  ms = LOAD_WAIT_MS,
+): Promise<{ tab: Browser.tabs.Tab } | { error: string }> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const tab = await browser.tabs.get(tabId).catch(() => undefined);
+    if (!tab) return { error: `No tab with id ${tabId}.` };
+    if (tab.status !== 'loading' && !tab.discarded) return { tab };
+    if (Date.now() > end)
+      return {
+        error: `Tab ${tabId} is still loading (status: ${tab.status ?? 'unknown'}). Call enable_tab again once the page has loaded; it is safe to repeat.`,
+      };
+    await sleep(POLL_MS);
   }
-  const end = Date.now() + ENABLE_WAIT_MS;
-  while (Date.now() < end) {
-    if (await isPixmeterTab(tabId)) return { ok: true, data: { success: true, alreadyOn: false } };
-    await new Promise((r) => setTimeout(r, POLL_MS));
-  }
-  return fail('Pixmeter did not start on this tab in time; try again.');
 }
 
-const LOAD_WAIT_MS = 20_000;
+/** Enables in flight, per tab: a second call for the same tab shares the first one (no double toggle). */
+const enabling = new Map<number, Promise<CallOutcome>>();
+
+/** Turn Pixmeter on in the tab (no-op when on); resolves once the page answers. */
+function turnOn(tabId: number): Promise<CallOutcome> {
+  const running = enabling.get(tabId);
+  if (running) return running;
+  const p = doTurnOn(tabId).finally(() => enabling.delete(tabId));
+  enabling.set(tabId, p);
+  return p;
+}
+
+async function doTurnOn(tabId: number): Promise<CallOutcome> {
+  let tab = await browser.tabs.get(tabId).catch(() => undefined);
+  if (!tab) return fail(`No tab with id ${tabId}.`);
+  if (!tab.discarded && isInjectable(tab.url) === false) return fail(ERR.notInjectable);
+  if (tab.status !== 'loading' && !tab.discarded && (await isPixmeterTab(tabId)))
+    return { ok: true, data: { success: true, alreadyOn: true } };
+  if (!(await agentMayEnable())) return fail(ERR.autoEnableOff);
+  if (!enableTab)
+    return fail('Pixmeter is still starting in the browser; call enable_tab again in a second.');
+  if (tab.discarded) {
+    // the browser unloaded it to save memory: reload it in place (it stays in the background)
+    try {
+      await browser.tabs.reload(tabId);
+    } catch {
+      return fail(
+        `Tab ${tabId} was unloaded by the browser to save memory and could not be reloaded; call focus_tab or open_tab with its URL.`,
+      );
+    }
+  }
+  const loaded = await waitForLoad(tabId);
+  if ('error' in loaded) return fail(loaded.error);
+  tab = loaded.tab;
+  if (!isInjectable(tab.url))
+    return fail(`${ERR.notInjectable} (tabId ${tabId}, url ${tab.url ?? ''})`);
+  if (await isPixmeterTab(tabId)) return { ok: true, data: { success: true, alreadyOn: true } };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await enableTab(tabId);
+    } catch (e) {
+      const now = await browser.tabs.get(tabId).catch(() => undefined);
+      if (attempt === 0 && now?.status === 'loading') {
+        // the page navigated while we injected: wait for the new page and try once more
+        if ('error' in (await waitForLoad(tabId))) break;
+        continue;
+      }
+      return fail(
+        `Could not turn Pixmeter on in tab ${tabId}: ${String((e as Error)?.message ?? e)}`,
+      );
+    }
+    let end = Date.now() + ENABLE_WAIT_MS;
+    while (Date.now() < end) {
+      if (await isPixmeterTab(tabId))
+        return { ok: true, data: { success: true, alreadyOn: false } };
+      const now = await browser.tabs.get(tabId).catch(() => undefined);
+      if (!now) return fail(`Tab ${tabId} was closed.`);
+      if (now.status === 'loading') end = Math.max(end, Date.now() + ENABLE_WAIT_MS);
+      await sleep(POLL_MS);
+    }
+    break; // toggling again could switch it off if the first one is only slow
+  }
+  const last = await browser.tabs.get(tabId).catch(() => undefined);
+  return fail(
+    `Pixmeter did not start on tab ${tabId} in time (page status: ${last?.status ?? 'closed'}). Calling enable_tab again is safe; if it keeps failing, ask the user to reload the page.`,
+  );
+}
 
 /**
  * Open a page in a new tab and turn Pixmeter on there (the agent's way to get a tab of its own when
@@ -106,18 +171,9 @@ async function openTab({ url }: McpPayloads['open_tab']): Promise<CallOutcome> {
   const made = await browser.tabs.create({ url, active: true }).catch(() => undefined);
   const tabId = made?.id;
   if (tabId === undefined) return fail('Could not open a new tab.');
-  const end = Date.now() + LOAD_WAIT_MS;
-  let tab: Browser.tabs.Tab | undefined;
-  for (;;) {
-    tab = await browser.tabs.get(tabId).catch(() => undefined);
-    if (!tab) return fail('The new tab was closed before it finished loading.');
-    if (tab.status === 'complete') break;
-    if (Date.now() > end)
-      return fail(
-        `The page did not finish loading in time (tabId ${tabId}); try enable_tab on it later.`,
-      );
-    await new Promise((r) => setTimeout(r, POLL_MS));
-  }
+  const loaded = await waitForLoad(tabId);
+  if ('error' in loaded) return fail(loaded.error);
+  const { tab } = loaded;
   if (!isInjectable(tab.url))
     return fail(`${ERR.notInjectable} (tabId ${tabId}, url ${tab.url ?? ''})`);
   const on = await turnOn(tabId);
@@ -288,7 +344,11 @@ async function listTabs(): Promise<CallOutcome> {
 }
 
 async function focusTab({ tabId }: McpPayloads['focus_tab']): Promise<CallOutcome> {
-  if (!(await isPixmeterTab(tabId))) return fail(ERR.tabInactive);
+  if (!(await isPixmeterTab(tabId))) {
+    if (!(await agentMayEnable())) return fail(ERR.tabInactive);
+    const on = await turnOn(tabId);
+    if (!on.ok) return on;
+  }
   try {
     await activateTab(tabId);
     return { ok: true, data: { success: true } };

@@ -3,7 +3,9 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { sendToBackground } from '../../lib/ext/messaging';
   import McpPrompt from '../../ui/McpPrompt.svelte';
-  import { mcp, setStatus } from './dock.svelte';
+  import { onMount } from 'svelte';
+  import { isProtocolReject } from '../../lib/mcp/status';
+  import { mcp, pokeSocket, setStatus } from './dock.svelte';
 
   // port of renderMcpPopover (content.js:31171), without agent logos (Q7 b)
   const s = $derived(mcp.status);
@@ -16,6 +18,11 @@
       (p) => (prompt = p ?? null),
       () => {},
     );
+  });
+
+  // opened while backing off: dial now rather than after the next timer (the agent may be up)
+  onMount(() => {
+    if (mcp.status.waiting) void pokeSocket();
   });
 
   async function run(type: 'mcp_connect' | 'mcp_disconnect') {
@@ -53,10 +60,45 @@
       disabled={busy}
       onclick={() => void run('mcp_disconnect')}>{i18n.t('options.mcpDisconnect')}</button
     >
+  {:else if s.rejected && s.intent}
+    <div class="flex items-start gap-1.5 text-red-500" data-mcp-rejected>
+      <TriangleAlert size={14} class="mt-px shrink-0" />
+      <span
+        >{isProtocolReject(s) ? i18n.t('mcp.rejectedProtocol') : i18n.t('mcp.rejectedToken')}</span
+      >
+    </div>
+    {#if s.rejectReason}
+      <div class="font-mono text-fg-muted" data-mcp-reject-reason>{s.rejectReason}</div>
+    {/if}
+    {#if prompt && !isProtocolReject(s)}<McpPrompt {prompt} />{/if}
+    <div class="flex gap-2">
+      <button
+        type="button"
+        class="{btn} flex-1"
+        data-action="mcp-retry"
+        disabled={busy}
+        onclick={() => void run('mcp_connect')}>{i18n.t('mcp.retry')}</button
+      >
+      <button
+        type="button"
+        class="{btn} flex-1"
+        data-action="mcp-disconnect"
+        disabled={busy}
+        onclick={() => void run('mcp_disconnect')}>{i18n.t('options.mcpDisconnect')}</button
+      >
+    </div>
   {:else}
     {#if prompt}<McpPrompt {prompt} />{/if}
     {#if s.waiting}
-      <div class="text-fg-muted" data-mcp-waiting>{i18n.t('mcp.waitingForAgent')}</div>
+      <div class="flex items-baseline justify-between gap-2 text-fg-muted" data-mcp-waiting>
+        <span>{i18n.t('mcp.waitingForAgent')}</span>
+        <button
+          type="button"
+          class="underline hover:text-fg"
+          data-action="mcp-retry-now"
+          onclick={() => void pokeSocket()}>{i18n.t('mcp.retryNow')}</button
+        >
+      </div>
     {/if}
     <button
       type="button"

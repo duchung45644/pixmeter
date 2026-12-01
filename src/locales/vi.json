@@ -441,7 +441,12 @@
     "waiting": "Đang chờ agent",
     "connectHint": "Dán đoạn này vào AI agent để kết nối:",
     "unknownAgent": "AI agent",
-    "waitingForAgent": "Đang chờ agent kết nối…"
+    "waitingForAgent": "Đang chờ agent kết nối…",
+    "rejected": "Agent bị từ chối",
+    "rejectedToken": "Máy chủ MCP từ chối mã ghép nối. Dán lại lời nhắc này vào agent (hoặc khớp PIXMETER_MCP_TOKEN), rồi thử lại.",
+    "rejectedProtocol": "Máy chủ MCP dùng phiên bản giao thức khác. Hãy cập nhật tiện ích hoặc máy chủ MCP.",
+    "retry": "Thử lại",
+    "retryNow": "Thử ngay"
   },
   "vision": {
     "none": "Thị lực bình thường",

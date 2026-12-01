@@ -15,7 +15,7 @@ import {
 } from './bridge.ts';
 import type { Caller } from './caller.ts';
 import type { AgentFrame, HubFrame } from './hub.ts';
-import { Hub } from './hub.ts';
+import { Hub, isTabless } from './hub.ts';
 import {
   CALL_TIMEOUT_MS,
   MAX_FRAME_BYTES,
@@ -31,6 +31,26 @@ const LOST = 'The link to the Pixmeter hub was lost; it is reconnecting. Try the
 export const NO_HUB = (port: number) =>
   `Port ${port} on ${MCP_HOST} is held by something that is not a Pixmeter MCP hub this version can join ` +
   '(an older @pixmeter/mcp-server?). Stop it or update it, then try again.';
+export const HUB_TOKEN = (port: number) =>
+  `A Pixmeter MCP hub is already running on port ${port} with a different PIXMETER_MCP_TOKEN. ` +
+  'Give every agent config the same token (the one Pixmeter shows now), then restart the agents.';
+export const HUB_BUSY = (port: number) =>
+  `The Pixmeter MCP hub on port ${port} is busy or restarting and did not let this session join. ` +
+  'Restart this MCP server in a few seconds.';
+
+/** Why joining the hub failed. */
+export class JoinError extends Error {
+  constructor(
+    readonly kind: 'token' | 'forbidden' | 'timeout' | 'closed',
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** The agent-facing text for a join failure on `port`. */
+const joinMessage = (e: JoinError | null, port: number) =>
+  e?.kind === 'token' ? HUB_TOKEN(port) : e?.kind === 'forbidden' ? NO_HUB(port) : HUB_BUSY(port);
 
 interface Pending {
   resolve(o: CallOutcome): void;
@@ -60,6 +80,7 @@ class Remote implements Caller {
     port: number,
     token: string,
     client: AgentInfo | null,
+    claims: readonly number[],
     onClose: () => void,
     timeoutMs = 3000,
   ): Promise<Remote> {
@@ -67,16 +88,34 @@ class Remote implements Caller {
       const ws = new WebSocket(`ws://${MCP_HOST}:${port}${AGENT_PATH}`, {
         maxPayload: MAX_FRAME_BYTES + 4096,
       });
-      const timer = setTimeout(() => fail(new Error('no answer from the hub')), timeoutMs);
-      const fail = (e: Error) => {
+      const timer = setTimeout(
+        () => fail(new JoinError('timeout', 'no answer from the hub')),
+        timeoutMs,
+      );
+      let failed = false;
+      const fail = (e: JoinError) => {
         clearTimeout(timer);
+        if (failed) return;
+        failed = true;
+        ws.removeAllListeners('close');
+        ws.on('error', () => {});
         ws.terminate();
         reject(e);
       };
-      ws.once('error', fail);
-      ws.once('close', () => fail(new Error('the hub closed the connection')));
+      ws.once('unexpected-response', (_req, res) =>
+        fail(new JoinError('forbidden', `the port answered HTTP ${res.statusCode ?? '?'}`)),
+      );
+      ws.once('error', (e) => fail(new JoinError('closed', e.message)));
+      ws.once('close', () => fail(new JoinError('closed', 'the hub closed the connection')));
       ws.once('open', () =>
-        ws.send(JSON.stringify({ type: 'hello', token, client } satisfies AgentFrame)),
+        ws.send(
+          JSON.stringify({
+            type: 'hello',
+            token,
+            client,
+            claims: [...claims],
+          } satisfies AgentFrame),
+        ),
       );
       ws.on('message', function first(d) {
         let f: HubFrame;
@@ -86,7 +125,12 @@ class Remote implements Caller {
           return;
         }
         if (f.type === 'reject')
-          return fail(new Error(`the hub refused this session (${f.reason})`));
+          return fail(
+            new JoinError(
+              /token/.test(f.reason) ? 'token' : 'forbidden',
+              `the hub refused this session (${f.reason})`,
+            ),
+          );
         if (f.type !== 'welcome') return;
         clearTimeout(timer);
         ws.off('message', first);
@@ -158,9 +202,17 @@ class Remote implements Caller {
 
 export interface LinkOptions extends Omit<BridgeOptions, 'onChange'> {
   token: string;
-  /** Wait between attempts to take over or rejoin after the hub went away. */
+  /** First wait between attempts to take over or rejoin after the hub went away (doubles to 5s). */
   retryMs?: number;
+  /** How long a call waits for a handover to finish before it fails. */
+  handoverWaitMs?: number;
+  /** Attempts at startup before giving up. */
+  startAttempts?: number;
 }
+
+/** A hub that still serves other sessions waits this long after the last one leaves. */
+const IDLE_GRACE_MS = 2000;
+const MAX_RETRY_MS = 5000;
 
 /** A Caller that stays valid while the process moves between being a remote session and the hub. */
 export class Link implements Caller {
@@ -171,6 +223,13 @@ export class Link implements Caller {
   #closed = false;
   #role: 'hub' | 'remote' | null = null;
   #retry: ReturnType<typeof setTimeout> | undefined;
+  #hub: Hub | null = null;
+  /** Tabs this session owns, sent to a new hub after a handover. */
+  readonly #claims = new Set<number>();
+  #lastError: JoinError | null = null;
+  #failedAttempts = 0;
+  /** Set while a handover runs; resolves when this link has a hub again (or is closed). */
+  #ready: { promise: Promise<void>; resolve(): void } | null = null;
 
   constructor(opts: LinkOptions) {
     this.#o = opts;
@@ -188,10 +247,47 @@ export class Link implements Caller {
     return this.#inner?.connected ?? null;
   }
 
-  call(command: McpType, payload: unknown): Promise<CallOutcome> {
-    return this.#inner
-      ? this.#inner.call(command, payload)
-      : Promise.resolve({ ok: false, error: this.#closed ? NOT_CONNECTED : LOST });
+  /** Tabs this session owns (tests). */
+  get claims(): number[] {
+    return [...this.#claims];
+  }
+
+  async call(command: McpType, payload: unknown): Promise<CallOutcome> {
+    if (!this.#inner && this.#ready && !this.#closed) {
+      const ready = this.#ready.promise;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        ready,
+        new Promise<void>((r) => (timer = setTimeout(r, this.#o.handoverWaitMs ?? 5000))),
+      ]);
+      clearTimeout(timer);
+    }
+    const inner = this.#inner;
+    if (!inner) {
+      if (this.#closed) return { ok: false, error: NOT_CONNECTED };
+      const e = this.#lastError;
+      const port = this.#o.port ?? 0;
+      return {
+        ok: false,
+        error: e && (e.kind === 'token' || e.kind === 'forbidden') ? joinMessage(e, port) : LOST,
+      };
+    }
+    const r = await inner.call(command, payload);
+    this.#track(command, payload, r);
+    return r;
+  }
+
+  /** Remember which tabs this session owns, so a new hub can be told after a handover. */
+  #track(command: McpType, payload: unknown, r: CallOutcome): void {
+    const tabId = (payload as { tabId?: unknown } | null)?.tabId;
+    if (r.ok) {
+      if (command === 'open_tab') {
+        const id = (r.data as { tabId?: unknown } | null)?.tabId;
+        if (typeof id === 'number') this.#claims.add(id);
+      } else if (typeof tabId === 'number' && !isTabless(command)) this.#claims.add(tabId);
+    } else if (typeof tabId === 'number' && /^No tab with id/.test(r.error)) {
+      this.#claims.delete(tabId);
+    }
   }
 
   setClient(client: AgentInfo | null): void {
@@ -201,28 +297,51 @@ export class Link implements Caller {
 
   /** Become the hub, or join the one that is running. Rejects when neither works. */
   async start(): Promise<'hub' | 'remote'> {
-    const role = await this.#attempt();
-    if (!role) throw new Error(NO_HUB(this.#o.port ?? 0));
-    return role;
+    const tries = this.#o.startAttempts ?? 5;
+    for (let i = 0; !this.#closed; i++) {
+      const role = await this.#attempt();
+      if (role) return role;
+      // a refused token or a foreign server on the port will not change by waiting
+      if (this.#lastError?.kind === 'token' || i + 1 >= tries || this.#closed) break;
+      await new Promise((r) => setTimeout(r, 200 * 2 ** i + Math.floor(Math.random() * 200)));
+    }
+    throw new Error(joinMessage(this.#lastError, this.#o.port ?? 0));
   }
 
-  async close(): Promise<void> {
+  /**
+   * End this session. A hub that other sessions still use keeps serving them for up to `lingerMs`
+   * (forever by default when given Infinity) and closes once the last one has been gone for a
+   * moment, so they do not lose the browser when the first agent exits.
+   */
+  async close(opts: { lingerMs?: number } = {}): Promise<void> {
     this.#closed = true;
     clearTimeout(this.#retry);
+    this.#ready?.resolve();
     const inner = this.#inner;
     this.#inner = null;
     inner?.end?.();
     inner?.close?.();
+    const hub = this.#hub;
+    const linger = opts.lingerMs ?? 0;
+    if (hub && linger > 0 && hub.sessionCount > 0) {
+      this.#o.log?.(`still serving ${hub.sessionCount} other agent session(s)`);
+      await idle(hub, linger);
+    }
     await this.#bridge?.close();
     this.#bridge = null;
+    this.#hub = null;
   }
 
-  async #attempt(): Promise<'hub' | 'remote' | null> {
-    const hub = await this.#tryHub();
-    if (hub) return 'hub';
+  async #attempt(expectExtension = false): Promise<'hub' | 'remote' | null> {
+    const hub = await this.#tryHub(expectExtension);
+    if (hub) return this.#done('hub');
     try {
-      const remote = await Remote.join(this.#o.port ?? 0, this.#o.token, this.#client, () =>
-        this.#lost(),
+      const remote = await Remote.join(
+        this.#o.port ?? 0,
+        this.#o.token,
+        this.#client,
+        [...this.#claims],
+        () => this.#lost(),
       );
       if (this.#closed) {
         remote.close();
@@ -231,27 +350,49 @@ export class Link implements Caller {
       this.#inner = remote;
       this.#role = 'remote';
       this.#o.log?.('joined the running Pixmeter hub');
-      return 'remote';
+      return this.#done('remote');
     } catch (e) {
-      this.#o.log?.(`could not join the hub: ${(e as Error).message}`);
+      this.#lastError =
+        e instanceof JoinError ? e : new JoinError('closed', String((e as Error)?.message ?? e));
+      this.#failedAttempts++;
+      this.#o.log?.(`could not join the hub: ${this.#lastError.message}`);
       return null;
     }
   }
 
-  async #tryHub(): Promise<boolean> {
+  #done(role: 'hub' | 'remote'): 'hub' | 'remote' {
+    this.#lastError = null;
+    this.#failedAttempts = 0;
+    const ready = this.#ready;
+    this.#ready = null;
+    ready?.resolve();
+    return role;
+  }
+
+  async #tryHub(expectExtension: boolean): Promise<boolean> {
     // eslint-disable-next-line prefer-const
     let hub: Hub;
-    const bridge = new Bridge({ ...this.#o, onChange: () => hub.notifyExtension() });
+    const bridge = new Bridge({
+      ...this.#o,
+      expectExtension,
+      onChange: () => hub.notifyExtension(),
+    });
     hub = new Hub(bridge);
     bridge.setAgentHandler((ws) => hub.serve(ws, this.#o.token));
     try {
       await bridge.listen();
     } catch (e) {
+      await bridge.close().catch(() => {});
       if (/already in use/.test((e as Error).message)) return false;
       throw e;
     }
+    if (this.#closed) {
+      await bridge.close();
+      return false;
+    }
     this.#bridge = bridge;
-    const session = hub.session(randomUUID(), this.#client);
+    this.#hub = hub;
+    const session = hub.session(randomUUID(), this.#client, [...this.#claims]);
     this.#inner = session;
     this.#role = 'hub';
     this.#o.log?.(`waiting for Pixmeter on ws://${MCP_HOST}:${bridge.port}/pixmeter`);
@@ -261,13 +402,48 @@ export class Link implements Caller {
   /** The hub went away: take over or rejoin, trying until it works or this link is closed. */
   #lost(): void {
     if (this.#closed) return;
+    // the old hub held the extension: the new one waits a moment for it to reconnect
+    const hadExt = !!this.#inner?.connected;
     this.#inner = null;
     this.#role = null;
+    if (!this.#ready) {
+      let resolve!: () => void;
+      const promise = new Promise<void>((r) => (resolve = r));
+      this.#ready = { promise, resolve };
+    }
+    const base = this.#o.retryMs ?? 500;
     const again = async () => {
       if (this.#closed) return;
-      if (await this.#attempt()) return;
-      this.#retry = setTimeout(() => void again(), this.#o.retryMs ?? 500);
+      try {
+        if (await this.#attempt(hadExt)) return;
+      } catch (e) {
+        this.#failedAttempts++;
+        this.#o.log?.(`hub takeover failed: ${(e as Error).message}`);
+      }
+      if (this.#closed) return;
+      const delay = Math.min(MAX_RETRY_MS, base * 2 ** Math.max(0, this.#failedAttempts - 1));
+      this.#retry = setTimeout(() => void again(), delay);
     };
     this.#retry = setTimeout(() => void again(), 100 + Math.floor(Math.random() * 300));
   }
+}
+
+/** Resolve once the hub has had no sessions for {@link IDLE_GRACE_MS}, or after `maxMs`. */
+function idle(hub: Hub, maxMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    const limit = Number.isFinite(maxMs) ? setTimeout(finish, maxMs) : undefined;
+    const check = () => {
+      clearTimeout(grace);
+      if (hub.sessionCount === 0) grace = setTimeout(finish, IDLE_GRACE_MS);
+    };
+    const stop = hub.onSessionsChange(check);
+    function finish() {
+      clearTimeout(grace);
+      clearTimeout(limit);
+      stop();
+      resolve();
+    }
+    check();
+  });
 }

@@ -26,13 +26,18 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   const server = createMcpServer(link, VERSION);
-  const stop = () => {
-    void link.close().finally(() => process.exit(0));
+  let stopping = false;
+  // a hub keeps serving the other agent sessions until they are gone (at most 10s on a signal)
+  const stop = (lingerMs: number) => {
+    if (stopping) return;
+    stopping = true;
+    void server.close().catch(() => {});
+    void link.close({ lingerMs }).finally(() => process.exit(0));
   };
-  server.onclose = stop;
-  process.on('SIGINT', stop);
-  process.on('SIGTERM', stop);
-  process.stdin.on('end', stop); // the agent went away
+  server.onclose = () => stop(Infinity);
+  process.on('SIGINT', () => stop(10_000));
+  process.on('SIGTERM', () => stop(10_000));
+  process.stdin.on('end', () => stop(Infinity)); // the agent went away
   await server.connect(new StdioServerTransport());
 }
 

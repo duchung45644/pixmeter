@@ -4,6 +4,8 @@
  *
  * A tab belongs to the first session that uses it. Another session that touches it gets a plain
  * error telling it to open a tab of its own (open_tab); the owner is released when its session ends.
+ * A session that rejoins after a handover sends the tabs it owned (`claims`), so ownership survives
+ * the hub process changing; the first session to claim a tab keeps it.
  */
 import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
@@ -21,7 +23,7 @@ import {
 
 /** Frames between a session process and the hub (not the extension protocol). */
 export type AgentFrame =
-  | { type: 'hello'; token: string; client: AgentInfo | null }
+  | { type: 'hello'; token: string; client: AgentInfo | null; claims?: number[] }
   | { type: 'call'; id: number; command: string; payload: unknown }
   | { type: 'client'; client: AgentInfo | null };
 export type HubFrame =
@@ -34,13 +36,14 @@ export const tabInUse = (tabId: number) =>
   `Tab ${tabId} is in use by another agent session. Use open_tab to open a page in a tab of your own, ` +
   'or pick a tab that list_tabs does not mark owner: "other".';
 
-const isTabless = (c: string) => (TABLESS_TYPES as readonly string[]).includes(c);
+export const isTabless = (c: string) => (TABLESS_TYPES as readonly string[]).includes(c);
 
 export class Hub {
   readonly #bridge: Bridge;
   readonly #sessions = new Map<string, AgentInfo | null>();
   readonly #owner = new Map<number, string>();
   readonly #listeners = new Set<() => void>();
+  readonly #sessionListeners = new Set<() => void>();
 
   constructor(bridge: Bridge) {
     this.#bridge = bridge;
@@ -63,10 +66,28 @@ export class Hub {
     return this.#sessions.size;
   }
 
-  /** Open a session; the returned caller is that session's view of the hub. */
-  session(id: string = randomUUID(), client: AgentInfo | null = null): Caller & { end(): void } {
+  /** A session started or ended. */
+  onSessionsChange(fn: () => void): () => void {
+    this.#sessionListeners.add(fn);
+    return () => this.#sessionListeners.delete(fn);
+  }
+
+  /**
+   * Open a session; the returned caller is that session's view of the hub. `claims` are tabs the
+   * session owned under a previous hub; each one that no live session owns becomes its own.
+   */
+  session(
+    id: string = randomUUID(),
+    client: AgentInfo | null = null,
+    claims: readonly number[] = [],
+  ): Caller & { end(): void } {
     this.#sessions.set(id, client);
+    for (const tab of claims) {
+      const o = this.#owner.get(tab);
+      if (o === undefined || !this.#sessions.has(o)) this.#owner.set(tab, id);
+    }
     this.#refreshClient();
+    for (const l of this.#sessionListeners) l();
     const bridge = this.#bridge;
     return {
       get connected() {
@@ -86,6 +107,7 @@ export class Hub {
     if (!this.#sessions.delete(id)) return;
     for (const [tab, owner] of this.#owner) if (owner === id) this.#owner.delete(tab);
     this.#refreshClient();
+    for (const l of this.#sessionListeners) l();
   }
 
   /** The popover names one agent; with several it says how many more there are. */
@@ -159,7 +181,7 @@ export class Hub {
           ws.close();
           return;
         }
-        session = this.session(randomUUID(), cleanClient(f.client));
+        session = this.session(randomUUID(), cleanClient(f.client), cleanClaims(f.claims));
         send({ type: 'welcome', ext: this.connected });
         return;
       }
@@ -191,6 +213,9 @@ export class Hub {
     });
   }
 }
+
+const cleanClaims = (v: unknown): number[] =>
+  Array.isArray(v) ? v.filter((t): t is number => Number.isSafeInteger(t)).slice(0, 1000) : [];
 
 const cleanClient = (v: unknown): AgentInfo | null => {
   const c = v as { name?: unknown; version?: unknown } | null;

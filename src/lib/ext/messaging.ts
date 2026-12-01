@@ -70,6 +70,8 @@ export interface BackgroundApi {
   /** Turns the stored intent on and dials the local server now (also after a reject). */
   mcp_connect(): McpStatus;
   mcp_disconnect(): McpStatus;
+  /** Waiting to retry: dial now instead of after the backoff (popover opened, Retry now). */
+  mcp_poke(): McpStatus;
   /** Copy prompt with the pairing token; null unless asked by an extension page or a Pixmeter tab. */
   mcp_prompt(): string | null;
   /** get_screenshot: the sender's visible tab as PNG, longest side ≤ 2000 px (Q6 a). */

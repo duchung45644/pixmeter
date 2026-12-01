@@ -88,5 +88,7 @@ Node.js 18 or newer. `measure_distance` and `check_contrast` need Pixmeter 1.2 o
 
 Run as many agents as you like: the first server process holds the connection to the browser and
 the others join it automatically (same token, same port). Each tab is used by one session at a
-time; a session that finds a tab in use opens its own with `open_tab`. If the first process exits,
-another one takes over.
+time; a session that finds a tab in use opens its own with `open_tab`. When the first agent exits,
+its process keeps serving the others until they are gone; if it dies, another one takes over, keeps
+each session's tabs, and commands sent during the handover wait for it. Every agent config must use
+the same `PIXMETER_MCP_TOKEN`; a session with a different one is refused with a message saying so.

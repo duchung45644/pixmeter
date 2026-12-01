@@ -31,6 +31,7 @@ import {
   optionsHandlers,
 } from '../background/options';
 import { initMcp, isPixmeterTab, mcpHandlers, setTabEnabler } from '../background/mcp';
+import { pokeMcpSocket, RETRY_ALARM } from '../background/mcp-socket';
 
 /** Toolbar icon: brand indigo while on, neutral grey while off (no red/blue pair). */
 export const ICON_ON = { 16: 'images/icon16.png', 32: 'images/icon32.png' } as const;
@@ -205,6 +206,10 @@ export default defineBackground(() => {
     if (!(await isPixmeterTab(tabId))) await toggleTab(tabId);
   });
   initMcp(); // dials only when the user left MCP on (10.04)
+  // wakes a worker MV3 ended while backing off (its setTimeout died with it); the restart re-runs initMcp
+  browser.alarms?.onAlarm.addListener((a) => {
+    if (a.name === RETRY_ALARM) pokeMcpSocket();
+  });
   browser.runtime.onInstalled.addListener(() => void setup().catch(() => {}));
   browser.runtime.onStartup.addListener(() => void setup().catch(() => {}));
   browser.action.onClicked.addListener((tab) => void toggleIfAllowed(tab));
@@ -229,6 +234,10 @@ export default defineBackground(() => {
       ...responsiveHandlers,
       ...optionsHandlers,
       ...mcpHandlers,
+      mcp_poke: (sender) => {
+        pokeMcpSocket();
+        return mcpHandlers.mcp_status!(sender);
+      },
       async close_extension(sender) {
         const tabId = sender.tab?.id;
         if (tabId === undefined) return;

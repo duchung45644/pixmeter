@@ -6,7 +6,7 @@
   import Dialog from '../../ui/Dialog.svelte';
   import McpPrompt from '../../ui/McpPrompt.svelte';
   import { MIN_MCP_SERVER_VERSION } from '../../lib/mcp/protocol';
-  import { IDLE_STATUS, type McpStatus } from '../../lib/mcp/status';
+  import { IDLE_STATUS, isProtocolReject, type McpStatus } from '../../lib/mcp/status';
   import { handleMessages, sendToBackground } from '../../lib/ext/messaging';
   import type { ColorFormat } from '../../lib/style/color';
   import { clearAllPersistedEdits } from '../../lib/edit/persist-key';
@@ -233,6 +233,19 @@
       </div>
     {/snippet}
     {@render row(i18n.t('options.rowMcpServer'), i18n.t('options.mcpServerSecondary'), mcpControl)}
+    {#if mcp.intent && mcp.rejected}
+      <div class="px-4 pt-3 text-[12px] text-red-500" data-mcp-rejected>
+        {isProtocolReject(mcp) ? i18n.t('mcp.rejectedProtocol') : i18n.t('mcp.rejectedToken')}
+        {#if mcp.rejectReason}<span class="font-mono text-fg-muted">({mcp.rejectReason})</span>{/if}
+        <button
+          type="button"
+          class="ml-1 underline"
+          data-action="mcp-retry"
+          onclick={() => void sendToBackground('mcp_connect').then(setMcp, () => {})}
+          >{i18n.t('mcp.retry')}</button
+        >
+      </div>
+    {/if}
     {#if showPrompt && prompt}
       <div class="px-4 py-3"><McpPrompt {prompt} /></div>
     {/if}

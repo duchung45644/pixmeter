@@ -341,3 +341,61 @@ describe('agent turns Pixmeter on', () => {
     expect(enabler).not.toHaveBeenCalled();
   });
 });
+
+describe('agent turns Pixmeter on: loading, discarded and parallel tabs', () => {
+  let on: Set<number>;
+  let status: Record<number, { status?: string; discarded?: boolean }>;
+  const enabler = vi.fn(async (tabId: number) => {
+    await new Promise((r) => setTimeout(r, 20));
+    on.add(tabId);
+  });
+  beforeEach(async () => {
+    on = new Set([1]);
+    status = {};
+    enabler.mockClear();
+    setTabEnabler(enabler);
+    await mcpAutoEnable.setValue(true);
+    browser.permissions.contains = vi.fn(async () => true) as never;
+    sendMessage.mockImplementation(async (tabId, msg) => {
+      if (!on.has(tabId as number)) throw new Error('Receiving end does not exist');
+      return (msg as { type: string }).type === 'ping' ? { active: true } : undefined;
+    });
+    browser.tabs.get = vi.fn(async (id: number) => {
+      const t = tabs.find((x) => x.id === id);
+      if (!t) throw new Error('No tab');
+      return { ...t, ...status[id] };
+    }) as never;
+  });
+
+  it('shares one enable between parallel calls for the same tab', async () => {
+    const [a, b] = await Promise.all([
+      handleCall('enable_tab', { tabId: 2 }),
+      handleCall('enable_tab', { tabId: 2 }),
+    ]);
+    expect(a).toEqual({ ok: true, data: { success: true, alreadyOn: false } });
+    expect(b).toEqual(a);
+    expect(enabler).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for a loading tab before enabling', async () => {
+    status[2] = { status: 'loading' };
+    setTimeout(() => (status[2] = { status: 'complete' }), 150);
+    expect(await handleCall('enable_tab', { tabId: 2 })).toMatchObject({ ok: true });
+    expect(enabler).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads a discarded tab, then enables it', async () => {
+    status[2] = { discarded: true, status: 'unloaded' };
+    browser.tabs.reload = vi.fn(async () => void (status[2] = { status: 'complete' })) as never;
+    expect(await handleCall('enable_tab', { tabId: 2 })).toMatchObject({ ok: true });
+    expect(browser.tabs.reload).toHaveBeenCalledWith(2);
+  });
+
+  it('focus_tab turns Pixmeter on when the agent may', async () => {
+    browser.tabs.update = vi.fn(async () => ({})) as never;
+    browser.windows.update = vi.fn(async () => ({})) as never;
+    const r = await handleCall('focus_tab', { tabId: 2 });
+    expect(enabler).toHaveBeenCalledWith(2);
+    expect(r).toMatchObject({ ok: true });
+  });
+});

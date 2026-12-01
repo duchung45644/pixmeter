@@ -2,7 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { Bridge, NOT_CONNECTED, tokenMatches } from '../src/bridge.ts';
+import { Bridge, NOT_CONNECTED, RECONNECTING, REJECTED, tokenMatches } from '../src/bridge.ts';
 import { parseConfig, VERSION } from '../src/config.ts';
 import { createMcpServer } from '../src/mcp.ts';
 import {
@@ -240,7 +240,7 @@ describe('calls', () => {
     const r = await client.callTool({ name: 'get_page_info', arguments: { tabId: 1 } });
     expect(r).toMatchObject({
       isError: true,
-      content: [{ text: expect.stringMatching(/in time/) }],
+      content: [{ text: expect.stringMatching(/no answer from the extension within 50ms/) }],
     });
     const call = await ext.next('call');
     ext.send({ type: 'result', id: call.id, ok: true, data: {} }); // late: ignored
@@ -254,6 +254,37 @@ describe('calls', () => {
     await ext.next('call');
     ext.ws.close();
     expect(await pending).toMatchObject({ isError: true, content: [{ text: ERR.disconnected }] });
+  });
+
+  it('a call during a brief drop waits for the extension to come back', async () => {
+    await start({ reconnectWaitMs: 2000 });
+    const first = await connected();
+    first.ext.ws.close();
+    await first.ext.closed;
+    const pending = bridge!.call('list_tabs', {});
+    const { ext } = await connected();
+    const call = await ext.next('call');
+    ext.send({ type: 'result', id: call.id, ok: true, data: { tabs: [] } });
+    expect(await pending).toEqual({ ok: true, data: { tabs: [] } });
+  });
+
+  it('says the extension is reconnecting once the wait runs out', async () => {
+    await start({ reconnectWaitMs: 50 });
+    const { ext } = await connected();
+    ext.ws.close();
+    await ext.closed;
+    expect(await bridge!.call('list_tabs', {})).toEqual({ ok: false, error: RECONNECTING });
+  });
+
+  it('names the reason the extension was refused', async () => {
+    await start();
+    const ext = fakeExt();
+    await ext.hello('B'.repeat(43));
+    await ext.closed;
+    expect(await bridge!.call('list_tabs', {})).toEqual({
+      ok: false,
+      error: REJECTED('bad token'),
+    });
   });
 
   it('answers ping and commands while no extension is connected', async () => {

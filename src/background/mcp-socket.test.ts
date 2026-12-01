@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { ensureToken, mcpToken } from '../lib/ext/settings';
 import { TOKEN_RE } from '../lib/mcp/protocol';
-import { BACKOFF_MAX_MS, McpSocket, type SocketSnapshot } from './mcp-socket';
+import {
+  BACKOFF_MAX_MS,
+  McpSocket,
+  pokeMcpSocket,
+  RETRY_ALARM,
+  type SocketSnapshot,
+} from './mcp-socket';
 import { FakeWebSocket } from './mcp-fake-ws';
 
 const TOKEN = 'a'.repeat(43);
@@ -51,6 +57,7 @@ describe('handshake', () => {
       state: 'open',
       serverVersion: '0.5.1',
       client: { name: 'cursor', version: '1' },
+      rejectReason: null,
     });
     last().receive({ type: 'call', id: 1, command: 'list_tabs', payload: {} });
     expect(calls).toHaveLength(1);
@@ -80,13 +87,14 @@ describe('handshake', () => {
     expect(last().sentFrames().at(-1)).toEqual({ type: 'pong' });
   });
 
-  it('stops retrying after a reject (bad token) until started again', async () => {
+  it('stops fast retries after a reject until started again, and keeps the reason', async () => {
     const s = make();
     s.start();
     await flush();
     last().open();
     last().receive({ type: 'reject', reason: 'bad token' });
     expect(s.snapshot.state).toBe('rejected');
+    expect(s.snapshot.rejectReason).toBe('bad token');
     expect(last().closed).toBe(true);
     const count = FakeWebSocket.all.length;
     await vi.advanceTimersByTimeAsync(BACKOFF_MAX_MS * 2);
@@ -94,6 +102,24 @@ describe('handshake', () => {
     s.start();
     await flush();
     expect(FakeWebSocket.all).toHaveLength(count + 1);
+  });
+
+  it('a poke (the retry alarm) re-dials after a bad token, but not after a protocol mismatch', async () => {
+    const s = make();
+    s.start();
+    await flush();
+    last().open();
+    last().receive({ type: 'reject', reason: 'bad token' });
+    let count = FakeWebSocket.all.length;
+    pokeMcpSocket();
+    await flush();
+    expect(FakeWebSocket.all).toHaveLength(count + 1);
+    last().open();
+    last().receive({ type: 'reject', reason: 'unsupported protocol (server speaks 9)' });
+    count = FakeWebSocket.all.length;
+    pokeMcpSocket();
+    await flush();
+    expect(FakeWebSocket.all).toHaveLength(count);
   });
 
   it('gives up on a silent server after 5s and retries', async () => {
@@ -120,7 +146,7 @@ describe('handshake', () => {
 });
 
 describe('lifecycle', () => {
-  it('backs off 1s, 2s, 4s … up to 30s while the server is down', async () => {
+  it('backs off 1s, 2s, 4s up to 4s while the server is down', async () => {
     make().start();
     await flush();
     const gaps: number[] = [];
@@ -134,7 +160,49 @@ describe('lifecycle', () => {
       }
       gaps.push(waited);
     }
-    expect(gaps).toEqual([1000, 2000, 4000, 8000, 16000, 30000, 30000]);
+    expect(gaps).toEqual([1000, 2000, 4000, 4000, 4000, 4000, 4000]);
+  });
+
+  it('poke dials at once while backing off, and is a no-op when stopped or open', async () => {
+    const s = make();
+    s.start();
+    await flush();
+    for (let i = 0; i < 3; i++) {
+      last().fail();
+      await vi.advanceTimersByTimeAsync(BACKOFF_MAX_MS);
+    }
+    last().fail();
+    const n = FakeWebSocket.all.length;
+    s.poke();
+    await flush();
+    expect(FakeWebSocket.all).toHaveLength(n + 1);
+    s.poke(); // already dialling
+    await flush();
+    expect(FakeWebSocket.all).toHaveLength(n + 1);
+    s.stop();
+    s.poke();
+    await flush();
+    expect(FakeWebSocket.all).toHaveLength(n + 1);
+  });
+
+  it('sets the retry alarm while backing off and clears it on welcome and stop', async () => {
+    const s = make();
+    s.start();
+    await flush();
+    last().fail();
+    await flush();
+    expect(await fakeBrowser.alarms.get(RETRY_ALARM)).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(1000);
+    last().open();
+    last().receive({ type: 'welcome', serverVersion: '3.0.0', client: null });
+    await flush();
+    expect(await fakeBrowser.alarms.get(RETRY_ALARM)).toBeFalsy();
+    last().fail();
+    await flush();
+    expect(await fakeBrowser.alarms.get(RETRY_ALARM)).toBeTruthy();
+    s.stop();
+    await flush();
+    expect(await fakeBrowser.alarms.get(RETRY_ALARM)).toBeFalsy();
   });
 
   it('resets the backoff after a welcome', async () => {

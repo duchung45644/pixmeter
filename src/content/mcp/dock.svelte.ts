@@ -19,6 +19,7 @@ const LABELS: Record<ReturnType<typeof dockState>, MessageKey> = {
   waiting: 'mcp.waiting',
   connected: 'mcp.connected',
   outdated: 'mcp.outdated',
+  rejected: 'mcp.rejected',
 };
 
 export function setStatus(s: McpStatus | undefined | null): void {
@@ -27,6 +28,10 @@ export function setStatus(s: McpStatus | undefined | null): void {
   const item = items.find((i) => i.id === 'mcp');
   if (item) item.label = LABELS[dockState(s)]; // items are $state: the button follows
 }
+
+/** Waiting to retry: ask the background to dial now instead of after the backoff (the popover opened). */
+export const pokeSocket = (): Promise<void> =>
+  sendToBackground('mcp_poke').then(setStatus, () => {});
 
 export const refreshStatus = (): Promise<void> =>
   sendToBackground('mcp_status').then(setStatus, () => {});

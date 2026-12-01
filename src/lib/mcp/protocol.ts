@@ -303,7 +303,8 @@ export const CALL_TIMEOUT_MS = 12_000;
 export const ERR = {
   unknown: 'Unknown action. Update the Pixmeter extension to the latest version.',
   pageInactive: 'Pixmeter is not active on this page.',
-  tabInactive: 'Pixmeter is not active on this tab.',
+  tabInactive:
+    'Pixmeter is not active on this tab. Call enable_tab first, or ask the user to turn it on (or to allow the agent to turn it on in Pixmeter settings).',
   tabInactiveHint:
     'Pixmeter is not active on this tab. Ask the user to click the Pixmeter toolbar icon on that tab, ' +
     'or to turn on "Let the agent turn Pixmeter on" in the Pixmeter settings so you can do it yourself.',
