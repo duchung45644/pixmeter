@@ -160,13 +160,19 @@ The server offers one tool per command, plus `ping`. Every command except `list_
 | `check_text_overflow`       | Text that is clipped, shortened or runs out of its box                                        |
 | `hover_element`             | Hovers an element: pointer events plus forced `:hover` CSS                                    |
 | `screenshot_at_breakpoints` | One screenshot of the page at several widths side by side                                     |
+| `open_tab`                  | Opens a page in a new tab and turns Pixmeter on there                                         |
+| `drag_element`              | Drags an element to another element or point                                                  |
 
 The full payload of each command is in `docs/mcp-protocol.md` in the repository.
+
+## Several agents at once
+
+You can run several agents (for example several Claude sessions) against the same browser. The first server starts the connection to Pixmeter and the others join it by themselves; nothing to configure. Each tab is used by one agent at a time: an agent that finds its tab in use opens a new one with `open_tab`, which needs **Let the agent turn Pixmeter on** in the settings. `list_tabs` shows which tabs are yours (`owner`).
 
 ## Troubleshooting
 
 - **Stays on Waiting for agent**: the server is not running. Check that the agent started it (its MCP list or logs), that the path to `cli.js` is right and that Node 18+ is installed.
-- **The server exits at once**: port 47347 is already taken (another copy of the server is running), the token is missing or malformed, or `--extension-id` is missing. The server prints the reason.
+- **The server exits at once**: port 47347 is held by something that is not a compatible Pixmeter hub (for example an older `@pixmeter/mcp-server`; current copies join each other by themselves), the token is missing or malformed, or `--extension-id` is missing. The server prints the reason.
 - **The connection is refused**: the token in the agent's configuration does not match the one Pixmeter shows, or the extension ID is wrong. Copy the prompt again and update the configuration. After a refusal, press **Connect** again.
 - **MCP out of date**: the server is older than the extension expects. Rebuild it or restart your agent so it starts the new version.
 - **"Pixmeter is not active on this tab."**: turn Pixmeter on in that tab; the agent only reaches tabs where it is on.

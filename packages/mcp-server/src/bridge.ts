@@ -40,7 +40,15 @@ export interface BridgeOptions {
   pingMs?: number;
   handshakeMs?: number;
   log?: (msg: string) => void;
+  /** The extension connected or disconnected (the hub tells its agent sessions). */
+  onChange?: () => void;
 }
+
+/** Other agent sessions attach here (see hub.ts); only processes on this machine, never a web page. */
+export const AGENT_PATH = '/agent';
+
+/** Agent frames wrap an extension frame, so their limit is a little above it. */
+const AGENT_FRAME_SLACK = 4096;
 
 export interface ExtensionInfo {
   extVersion: string;
@@ -75,7 +83,9 @@ function parseExtensionFrame(raw: string): Record<string, unknown> | null {
 }
 
 export class Bridge {
-  readonly #o: Required<Omit<BridgeOptions, 'log'>> & Pick<BridgeOptions, 'log'>;
+  readonly #o: Required<Omit<BridgeOptions, 'log' | 'onChange'>> &
+    Pick<BridgeOptions, 'log' | 'onChange'>;
+  #agent: ((ws: WebSocket) => void) | null = null;
   #http: HttpServer | null = null;
   #wss: WebSocketServer | null = null;
   #ext: WebSocket | null = null;
@@ -107,12 +117,20 @@ export class Bridge {
     return a && typeof a === 'object' ? a.port : this.#o.port;
   }
 
+  /** Where connections to {@link AGENT_PATH} go. */
+  setAgentHandler(fn: ((ws: WebSocket) => void) | null): void {
+    this.#agent = fn;
+  }
+
   /** Listen; rejects with a readable error when the port is taken. */
   listen(): Promise<void> {
     const http = createServer((_req, res) => {
       res.writeHead(426).end();
     });
-    const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES });
+    const wss = new WebSocketServer({
+      noServer: true,
+      maxPayload: MAX_FRAME_BYTES + AGENT_FRAME_SLACK,
+    });
     http.on('upgrade', (req, socket, head) => this.#upgrade(wss, req, socket, head));
     this.#http = http;
     this.#wss = wss;
@@ -164,6 +182,16 @@ export class Bridge {
   #upgrade(wss: WebSocketServer, req: IncomingMessage, socket: Duplex, head: Buffer): void {
     const path = (req.url ?? '').split('?')[0];
     const origin = req.headers.origin;
+    if (path === AGENT_PATH) {
+      // a page in a browser always sends an Origin; another agent process does not
+      if (origin !== undefined || !this.#agent) {
+        socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+        return;
+      }
+      const handler = this.#agent;
+      wss.handleUpgrade(req, socket, head, (ws) => handler(ws));
+      return;
+    }
     if (path !== MCP_PATH || origin !== `chrome-extension://${this.#o.extensionId}`) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
       this.#o.log?.(`refused a WebSocket from origin ${String(origin).slice(0, 100)}`);
@@ -221,6 +249,7 @@ export class Bridge {
       clearInterval(this.#ping);
       this.#failAll(ERR.disconnected);
       this.#o.log?.('extension disconnected');
+      this.#o.onChange?.();
     });
     ws.on('error', () => ws.terminate());
   }
@@ -238,6 +267,7 @@ export class Bridge {
     clearInterval(this.#ping);
     this.#ping = setInterval(() => this.#send(this.#ext, { type: 'ping' }), this.#o.pingMs);
     this.#o.log?.(`extension connected (Pixmeter ${info.extVersion})`);
+    this.#o.onChange?.();
   }
 
   #failAll(error: string): void {

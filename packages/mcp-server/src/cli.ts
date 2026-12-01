@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
  * pixmeter-mcp --extension-id <id> [--port 47347]   (token in env PIXMETER_MCP_TOKEN)
- * stdio MCP server for the agent + WebSocket server on 127.0.0.1 for the Pixmeter extension.
+ * stdio MCP server for the agent. The first copy also holds the WebSocket to the Pixmeter extension
+ * (127.0.0.1) and serves every other copy: any number of agent sessions share one browser.
  */
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { Bridge } from './bridge.ts';
 import { parseConfig, VERSION, type CliConfig } from './config.ts';
+import { Link } from './link.ts';
 import { createMcpServer } from './mcp.ts';
 
 async function main(): Promise<void> {
@@ -17,17 +18,16 @@ async function main(): Promise<void> {
     log((e as Error).message);
     process.exit(2);
   }
-  const bridge = new Bridge({ ...cfg, serverVersion: VERSION, log });
+  const link = new Link({ ...cfg, serverVersion: VERSION, log });
   try {
-    await bridge.listen();
+    await link.start();
   } catch (e) {
     log((e as Error).message);
     process.exit(1);
   }
-  log(`waiting for Pixmeter on ws://127.0.0.1:${bridge.port}/pixmeter`);
-  const server = createMcpServer(bridge, VERSION);
+  const server = createMcpServer(link, VERSION);
   const stop = () => {
-    void bridge.close().finally(() => process.exit(0));
+    void link.close().finally(() => process.exit(0));
   };
   server.onclose = stop;
   process.on('SIGINT', stop);

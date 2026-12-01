@@ -25,7 +25,7 @@ const ruleRef = { stylesheet: 'a.css', selector: '.x', wrappers: [], occ: 0, sco
 
 describe('commands', () => {
   it('has the 47 legacy names first, then the agent-control and measuring commands', () => {
-    expect(MCP_TYPES).toHaveLength(72);
+    expect(MCP_TYPES).toHaveLength(74);
     expect(MCP_TYPES.slice(0, 47)).toEqual(LEGACY_10_15);
     expect(MCP_TYPES.slice(47)).toEqual([
       'enable_tab',
@@ -53,6 +53,8 @@ describe('commands', () => {
       'check_text_overflow',
       'hover_element',
       'screenshot_at_breakpoints',
+      'open_tab',
+      'drag_element',
     ]);
     expect(isMcpType('get_page_info')).toBe(true);
     expect(isMcpType('toString')).toBe(false);
@@ -373,6 +375,18 @@ describe('validateCall', () => {
     });
     expect(v('screenshot_at_breakpoints', { widths: [100] }).ok).toBe(false);
   });
+  it('validates open_tab and drag_element', () => {
+    expect(validateCall('open_tab', { url: 'http://localhost:3000/x' }).ok).toBe(true);
+    expect(validateCall('open_tab', { url: 'file:///etc/passwd' }).ok).toBe(false);
+    expect(validateCall('open_tab', { url: 'javascript:alert(1)' }).ok).toBe(false);
+    expect(validateCall('open_tab', {}).ok).toBe(false);
+    const d = (p: object) => validateCall('drag_element', { tabId: 1, elementId: 'v-a', ...p });
+    expect(d({ to: { x: 1, y: 2 } })).toMatchObject({ payload: { steps: 10 } });
+    expect(d({ toElementId: 'v-b', steps: 5 }).ok).toBe(true);
+    expect(d({}).ok).toBe(false);
+    expect(d({ toElementId: 'v-b', to: { x: 1, y: 2 } }).ok).toBe(false);
+    expect(d({ to: { x: 1, y: 2 }, steps: 0 }).ok).toBe(false);
+  });
   it('accepts a valid payload for every command', () => {
     const base = { tabId: 1, elementId: 'v-a', selector: '.a', url: 'https://a.b/c.css' };
     const extra: Record<string, object> = {
@@ -401,6 +415,7 @@ describe('validateCall', () => {
       measure_alignment: { elementIds: ['v-a', 'v-b'] },
       compare_styles: { otherElementId: 'v-b' },
       get_element_at_point: { x: 10, y: 20 },
+      drag_element: { to: { x: 5, y: 6 } },
     };
     for (const t of MCP_TYPES)
       expect(validateCall(t, { ...base, ...extra[t] }), t).toMatchObject({ ok: true });

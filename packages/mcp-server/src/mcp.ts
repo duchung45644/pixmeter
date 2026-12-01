@@ -5,7 +5,8 @@ import {
   ListToolsRequestSchema,
   type CallToolResult,
 } from '@modelcontextprotocol/sdk/types.js';
-import { NOT_CONNECTED, type Bridge } from './bridge.ts';
+import { NOT_CONNECTED } from './bridge.ts';
+import type { Caller } from './caller.ts';
 import { isMcpType, validateCall, ERR } from './protocol.gen.ts';
 import { readReference } from './reference.ts';
 import { COMMAND_TOOLS, PING_TOOL } from './schemas.ts';
@@ -35,7 +36,7 @@ export function toContent(data: unknown): CallToolResult {
   return text(JSON.stringify(data ?? null));
 }
 
-export function createMcpServer(bridge: Bridge, version: string): Server {
+export function createMcpServer(bridge: Caller, version: string): Server {
   const server = new Server(
     { name: 'pixmeter', version },
     {

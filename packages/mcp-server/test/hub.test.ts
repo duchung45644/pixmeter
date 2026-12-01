@@ -1,0 +1,192 @@
+import { createServer } from 'node:net';
+import { afterEach, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
+import { NOT_CONNECTED } from '../src/bridge.ts';
+import { tabInUse } from '../src/hub.ts';
+import { Link } from '../src/link.ts';
+import { PROTOCOL } from '../src/protocol.gen.ts';
+
+const TOKEN = 'A'.repeat(43);
+const EXT_ID = 'abcdefghijklmnopabcdefghijklmnop';
+
+const links: Link[] = [];
+const sockets: WebSocket[] = [];
+afterEach(async () => {
+  for (const s of sockets.splice(0)) s.terminate();
+  await Promise.all(links.splice(0).map((l) => l.close()));
+});
+
+const freePort = () =>
+  new Promise<number>((resolve) => {
+    const s = createServer().listen(0, '127.0.0.1', () => {
+      const p = (s.address() as { port: number }).port;
+      s.close(() => resolve(p));
+    });
+  });
+
+async function link(port: number, token = TOKEN) {
+  const l = new Link({ token, extensionId: EXT_ID, serverVersion: 'test', port, retryMs: 20 });
+  links.push(l);
+  await l.start();
+  return l;
+}
+
+/** A fake extension that answers every call from `answer`, and records the calls. */
+async function fakeExt(
+  port: number,
+  answer: (command: string, payload: unknown) => unknown = () => ({}),
+) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/pixmeter`, {
+    origin: `chrome-extension://${EXT_ID}`,
+  });
+  sockets.push(ws);
+  const calls: { command: string; payload: unknown }[] = [];
+  ws.on('message', (d) => {
+    const f = JSON.parse(d.toString()) as {
+      type: string;
+      id?: number;
+      command?: string;
+      payload?: unknown;
+    };
+    if (f.type !== 'call') return;
+    calls.push({ command: f.command!, payload: f.payload });
+    ws.send(
+      JSON.stringify({ type: 'result', id: f.id, ok: true, data: answer(f.command!, f.payload) }),
+    );
+  });
+  await new Promise<void>((res, rej) => {
+    ws.once('open', () => res());
+    ws.once('error', rej);
+  });
+  ws.send(JSON.stringify({ type: 'hello', protocol: PROTOCOL, token: TOKEN, extVersion: '2.0.0' }));
+  await new Promise<void>((res) =>
+    ws.on('message', function w(d) {
+      if ((JSON.parse(d.toString()) as { type: string }).type === 'welcome') {
+        ws.off('message', w);
+        res();
+      }
+    }),
+  );
+  return { ws, calls };
+}
+const until = async (fn: () => boolean, ms = 3000) => {
+  const end = Date.now() + ms;
+  while (!fn()) {
+    if (Date.now() > end) throw new Error('timed out waiting');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+};
+
+describe('hub and sessions', () => {
+  it('the first process is the hub and the second joins it', async () => {
+    const port = await freePort();
+    const a = await link(port);
+    const b = await link(port);
+    expect([a.role, b.role]).toEqual(['hub', 'remote']);
+  });
+
+  it('a second session reaches the extension through the hub', async () => {
+    const port = await freePort();
+    const a = await link(port);
+    const b = await link(port);
+    const ext = await fakeExt(port, (c) => (c === 'get_page_info' ? { title: 'T' } : {}));
+    await until(() => !!b.connected);
+    expect(await b.call('get_page_info', { tabId: 7 })).toEqual({ ok: true, data: { title: 'T' } });
+    expect(ext.calls).toHaveLength(1);
+    expect(a.connected).not.toBeNull();
+  });
+
+  it('a tab belongs to the first session that uses it', async () => {
+    const port = await freePort();
+    const a = await link(port);
+    const b = await link(port);
+    await fakeExt(port);
+    await until(() => !!b.connected);
+    expect((await a.call('get_page_info', { tabId: 5 })).ok).toBe(true);
+    expect(await b.call('get_page_info', { tabId: 5 })).toEqual({ ok: false, error: tabInUse(5) });
+    expect((await b.call('get_page_info', { tabId: 6 })).ok).toBe(true); // another tab is free
+    expect((await a.call('get_page_info', { tabId: 5 })).ok).toBe(true); // the owner keeps it
+  });
+
+  it('open_tab gives the caller the new tab, and list_tabs shows who owns what', async () => {
+    const port = await freePort();
+    const a = await link(port);
+    const b = await link(port);
+    await fakeExt(port, (c) =>
+      c === 'open_tab'
+        ? { success: true, tabId: 9 }
+        : c === 'list_tabs'
+          ? { tabs: [{ tabId: 5 }, { tabId: 9 }, { tabId: 11 }], canEnable: true }
+          : {},
+    );
+    await until(() => !!b.connected);
+    await a.call('get_page_info', { tabId: 5 });
+    await b.call('open_tab', { url: 'http://localhost:3000/' });
+    const own = (l: Link) =>
+      l
+        .call('list_tabs', {})
+        .then((r) =>
+          (r as { data: { tabs: { tabId: number; owner: unknown }[] } }).data.tabs.map(
+            (t) => t.owner,
+          ),
+        );
+    expect(await own(a)).toEqual(['you', 'other', null]);
+    expect(await own(b)).toEqual(['other', 'you', null]);
+    expect((await a.call('get_page_info', { tabId: 9 })).ok).toBe(false);
+  });
+
+  it('a session that leaves frees its tabs', async () => {
+    const port = await freePort();
+    const a = await link(port);
+    const b = await link(port);
+    await fakeExt(port);
+    await until(() => !!b.connected);
+    await b.call('get_page_info', { tabId: 5 });
+    expect((await a.call('get_page_info', { tabId: 5 })).ok).toBe(false);
+    await b.close();
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await a.call('get_page_info', { tabId: 5 })).ok).toBe(true);
+  });
+
+  it('when the hub process ends, a remaining session takes over', async () => {
+    const port = await freePort();
+    const a = await link(port);
+    const b = await link(port);
+    expect(b.role).toBe('remote');
+    await a.close();
+    await until(() => b.role === 'hub');
+    const ext = await fakeExt(port);
+    await until(() => !!b.connected);
+    expect((await b.call('get_page_info', { tabId: 1 })).ok).toBe(true);
+    expect(ext.calls).toHaveLength(1);
+  });
+
+  it('says so when the extension is not connected', async () => {
+    const port = await freePort();
+    const a = await link(port);
+    const b = await link(port);
+    expect(await b.call('get_page_info', { tabId: 1 })).toEqual({
+      ok: false,
+      error: NOT_CONNECTED,
+    });
+    expect(a.connected).toBeNull();
+  });
+
+  it('refuses a session with the wrong token', async () => {
+    const port = await freePort();
+    await link(port);
+    await expect(link(port, 'B'.repeat(43))).rejects.toThrow();
+  });
+
+  it('refuses /agent from a web page (an Origin header)', async () => {
+    const port = await freePort();
+    await link(port);
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/agent`, { origin: 'https://evil.example' });
+    sockets.push(ws);
+    const code = await new Promise<number | undefined>((res) => {
+      ws.once('unexpected-response', (_q, r) => res(r.statusCode));
+      ws.once('error', () => res(undefined));
+    });
+    expect(code).toBe(403);
+  });
+});

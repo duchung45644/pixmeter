@@ -268,6 +268,8 @@ export const MCP_TYPES = [
   'check_text_overflow',
   'hover_element',
   'screenshot_at_breakpoints',
+  'open_tab',
+  'drag_element',
 ] as const;
 export type McpType = (typeof MCP_TYPES)[number];
 export const isMcpType = (v: unknown): v is McpType =>
@@ -279,7 +281,10 @@ export const BACKGROUND_TYPES = [
   'focus_tab',
   'fetch_stylesheet',
   'enable_tab',
+  'open_tab',
 ] as const;
+/** Commands that take no tabId: they act on the browser, not on one tab. */
+export const TABLESS_TYPES = ['list_tabs', 'fetch_stylesheet', 'open_tab'] as const;
 /** Slow commands: 40s instead of 12s (legacy B, background.js:4022). */
 export const SLOW_TYPES: readonly McpType[] = [
   'get_screenshot',
@@ -290,6 +295,7 @@ export const SLOW_TYPES: readonly McpType[] = [
   'compare_screenshot',
   'wait_for',
   'screenshot_at_breakpoints',
+  'open_tab',
 ];
 export const SLOW_TIMEOUT_MS = 40_000;
 export const CALL_TIMEOUT_MS = 12_000;
@@ -364,6 +370,9 @@ export const LIMITS = {
   breakpointWidths: 6,
   breakpointHeightMax: 3000,
   breakpointHeightDefault: 800,
+  /** drag_element: pointer moves between press and release. */
+  dragStepsMax: 100,
+  dragStepsDefault: 10,
 } as const;
 
 export const ALIGN_TOLERANCE_MAX = 50;
@@ -572,6 +581,8 @@ export interface McpPayloads {
   check_text_overflow: Tab & InFrame & { elementId?: string; limit: number };
   hover_element: El & InFrame & { hover: boolean };
   screenshot_at_breakpoints: Tab & { widths: number[]; height: number };
+  open_tab: { url: string };
+  drag_element: El & InFrame & { toElementId?: string; to?: McpPoint; steps: number };
 }
 /** Commands that run in a tab (all but the background ones). */
 export type McpPageType = Exclude<McpType, (typeof BACKGROUND_TYPES)[number]>;
@@ -1142,6 +1153,25 @@ const RULES: { [K in McpType]: (r: Reader, p: Record<string, unknown>, t: K) => 
     limit: Math.min(r.limit(), 20),
   }),
   check_text_overflow: (r) => ({ ...tab(r), ...frame(r), elementId: r.optEl(), limit: r.limit() }),
+  open_tab(r, _p, t) {
+    const url = r.str('url', LIMITS.url);
+    let ok = false;
+    try {
+      ok = /^https?:$/.test(new URL(url).protocol);
+    } catch {
+      /* not a URL */
+    }
+    return ok ? { url } : bad(`${t} requires an http(s) url.`);
+  },
+  drag_element(r, p, t) {
+    const toElementId = r.optEl('toElementId');
+    const to = r.optPoint('to');
+    if (!toElementId === !to) return bad(`${t} needs exactly one of toElementId or to.`);
+    const steps = r.optInt('steps') ?? LIMITS.dragStepsDefault;
+    if (steps < 1 || steps > LIMITS.dragStepsMax)
+      return bad(`${t} steps must be between 1 and ${LIMITS.dragStepsMax}.`);
+    return defined({ ...el(r), toElementId, to, steps });
+  },
   hover_element: (r) => ({ ...el(r), hover: r.optBool('hover') ?? true }),
   screenshot_at_breakpoints(r, p, t) {
     const w = p.widths ?? [...BREAKPOINT_WIDTHS];
@@ -1169,7 +1199,7 @@ export function validateCall(type: string, payload: unknown): Validated {
   if (!isMcpType(type)) return { ok: false, error: ERR.unknown };
   const p = payload === undefined || payload === null ? {} : payload;
   if (!isObj(p)) return { ok: false, error: `${type} requires an object payload.` };
-  if (type !== 'list_tabs' && type !== 'fetch_stylesheet' && typeof p.tabId !== 'number')
+  if (!(TABLESS_TYPES as readonly string[]).includes(type) && typeof p.tabId !== 'number')
     return { ok: false, error: tabIdError(type) };
   try {
     const rule = RULES[type] as (r: Reader, p: Record<string, unknown>, t: string) => unknown;

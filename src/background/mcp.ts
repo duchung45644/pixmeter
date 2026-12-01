@@ -95,6 +95,39 @@ async function turnOn(tabId: number): Promise<CallOutcome> {
   return fail('Pixmeter did not start on this tab in time; try again.');
 }
 
+const LOAD_WAIT_MS = 20_000;
+
+/**
+ * Open a page in a new tab and turn Pixmeter on there (the agent's way to get a tab of its own when
+ * the one it wanted is taken). The tab is made active: the screenshot grabs the visible tab.
+ */
+async function openTab({ url }: McpPayloads['open_tab']): Promise<CallOutcome> {
+  if (!(await agentMayEnable())) return fail(ERR.autoEnableOff);
+  const made = await browser.tabs.create({ url, active: true }).catch(() => undefined);
+  const tabId = made?.id;
+  if (tabId === undefined) return fail('Could not open a new tab.');
+  const end = Date.now() + LOAD_WAIT_MS;
+  let tab: Browser.tabs.Tab | undefined;
+  for (;;) {
+    tab = await browser.tabs.get(tabId).catch(() => undefined);
+    if (!tab) return fail('The new tab was closed before it finished loading.');
+    if (tab.status === 'complete') break;
+    if (Date.now() > end)
+      return fail(
+        `The page did not finish loading in time (tabId ${tabId}); try enable_tab on it later.`,
+      );
+    await new Promise((r) => setTimeout(r, POLL_MS));
+  }
+  if (!isInjectable(tab.url))
+    return fail(`${ERR.notInjectable} (tabId ${tabId}, url ${tab.url ?? ''})`);
+  const on = await turnOn(tabId);
+  if (!on.ok) return on;
+  return {
+    ok: true,
+    data: { success: true, tabId, url: tab.url ?? null, title: tab.title ?? null },
+  };
+}
+
 /** Status → every Pixmeter tab and the settings page (10.03). The token is never in it. */
 async function broadcast(s: McpStatus): Promise<void> {
   void sendToOptions('mcp_status', s).catch(() => {});
@@ -285,6 +318,8 @@ export async function handleCall(type: string, payload: unknown): Promise<CallOu
       return focusTab(p as McpPayloads['focus_tab']);
     case 'fetch_stylesheet':
       return stylesheet(p as McpPayloads['fetch_stylesheet']);
+    case 'open_tab':
+      return openTab(p as McpPayloads['open_tab']);
     case 'enable_tab':
       return turnOn((p as McpPayloads['enable_tab']).tabId);
     case 'get_tailwind': {

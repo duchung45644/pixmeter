@@ -46,6 +46,9 @@ claude mcp add Pixmeter -e PIXMETER_MCP_TOKEN=<token> -- npx -y @pixmeter/mcp-se
 ## What the agent can do
 
 - **Tabs:** list tabs, focus one, and (if you allow it in Pixmeter settings) turn Pixmeter on.
+- **Tabs and drag:** `open_tab` opens a page in a tab of its own (when another session holds
+  the one you wanted), and `drag_element` drags an element to another element or point (HTML5
+  drag and drop, and pointer-based sliders and sortable lists).
 - **Inspect:** element details and outline, matched CSS rules and specificity, layout, Tailwind
   classes, typography, colors, CSS variables, assets, breakpoints, detected technologies.
 - **Measure:** distance in px between two elements (or to the parent's edges), the full box model of
@@ -80,3 +83,10 @@ claude mcp add Pixmeter -e PIXMETER_MCP_TOKEN=<token> -- npx -y @pixmeter/mcp-se
 ## Requirements
 
 Node.js 18 or newer. `measure_distance` and `check_contrast` need Pixmeter 1.2 or newer; the annotation, comparison, spacing and wait tools and the new `get_screenshot` options need a Pixmeter release after 1.2.0 (an older extension answers "Unknown action").
+
+## Several agent sessions
+
+Run as many agents as you like: the first server process holds the connection to the browser and
+the others join it automatically (same token, same port). Each tab is used by one session at a
+time; a session that finds a tab in use opens its own with `open_tab`. If the first process exits,
+another one takes over.

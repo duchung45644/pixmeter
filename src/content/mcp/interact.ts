@@ -121,6 +121,99 @@ export function pointerLeave(target: Element, x: number, y: number): void {
   }
 }
 
+// ---------------------------------------------------------------- drag
+
+const frameWait = () => new Promise<void>((r) => setTimeout(r, 16));
+
+type DragData = { dataTransfer?: DataTransfer | null };
+const dragEvent = (type: string, x: number, y: number, dt: DataTransfer | null) => {
+  const init = {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    clientX: x,
+    clientY: y,
+    view: window,
+  };
+  if (typeof DragEvent === 'function')
+    return mark(new DragEvent(type, { ...init, dataTransfer: dt }));
+  const e = mark(new MouseEvent(type, init));
+  (e as Event & DragData).dataTransfer = dt;
+  return e;
+};
+
+/** The nearest `draggable="true"` element from the press point up, if any. */
+const draggableFrom = (el: Element): HTMLElement | null =>
+  el.closest<HTMLElement>(
+    '[draggable="true"],img:not([draggable="false"]),a[href]:not([draggable="false"])',
+  );
+
+/** Where the pointer is `i` of `steps` of the way from a to b. */
+const lerp = (
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  i: number,
+  steps: number,
+) => ({
+  x: a.x + ((b.x - a.x) * i) / steps,
+  y: a.y + ((b.y - a.y) * i) / steps,
+});
+
+/**
+ * Press on `src`, move to `end` in `steps` moves, release. A page that makes the element draggable
+ * (HTML5) gets dragstart → drag / dragenter / dragover → drop → dragend; anything else gets the
+ * pointer and mouse events that sliders, resizers and sortable lists listen for.
+ */
+export async function dragFromTo(
+  src: Element,
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+  steps: number,
+): Promise<{ mode: 'html5' | 'pointer'; accepted: boolean | null; endedOn: Element }> {
+  const under = (p: { x: number; y: number }) => pageElementAt(p.x, p.y, host()) ?? src;
+  src.dispatchEvent(pointer('pointerover', start.x, start.y, 0));
+  src.dispatchEvent(mouse('mouseover', start.x, start.y, 0));
+  src.dispatchEvent(pointer('pointerdown', start.x, start.y, 1));
+  if (src.dispatchEvent(mouse('mousedown', start.x, start.y, 1))) {
+    const f = src.closest(FOCUSABLE);
+    if (f instanceof HTMLElement) f.focus({ preventScroll: true });
+  }
+  const drag = draggableFrom(src);
+  const dt = drag && typeof DataTransfer === 'function' ? new DataTransfer() : null;
+  if (drag && drag.dispatchEvent(dragEvent('dragstart', start.x, start.y, dt))) {
+    // HTML5 drag: the browser stops sending mouse moves and sends drag events instead
+    let accepted = false;
+    let over: Element = src;
+    for (let i = 1; i <= steps; i++) {
+      const p = lerp(start, end, i, steps);
+      const t = under(p);
+      if (t !== over) {
+        t.dispatchEvent(dragEvent('dragenter', p.x, p.y, dt));
+        over.dispatchEvent(dragEvent('dragleave', p.x, p.y, dt));
+        over = t;
+      }
+      drag.dispatchEvent(dragEvent('drag', p.x, p.y, dt));
+      // a drop target says yes by cancelling dragover
+      accepted = !over.dispatchEvent(dragEvent('dragover', p.x, p.y, dt));
+      await frameWait();
+    }
+    if (accepted) over.dispatchEvent(dragEvent('drop', end.x, end.y, dt));
+    drag.dispatchEvent(dragEvent('dragend', end.x, end.y, dt));
+    return { mode: 'html5', accepted, endedOn: over };
+  }
+  let over: Element = src;
+  for (let i = 1; i <= steps; i++) {
+    const p = lerp(start, end, i, steps);
+    over = under(p);
+    over.dispatchEvent(pointer('pointermove', p.x, p.y, 1));
+    over.dispatchEvent(mouse('mousemove', p.x, p.y, 1, 0));
+    await frameWait();
+  }
+  over.dispatchEvent(pointer('pointerup', end.x, end.y, 0));
+  over.dispatchEvent(mouse('mouseup', end.x, end.y, 0));
+  return { mode: 'pointer', accepted: null, endedOn: over };
+}
+
 const isTextInput = (el: Element): el is HTMLInputElement | HTMLTextAreaElement =>
   el instanceof HTMLTextAreaElement ||
   (el instanceof HTMLInputElement &&
@@ -340,6 +433,35 @@ export const interactCommands: Commands = {
         "Pointer events were sent (mouseover, mouseenter, mousemove) so JS menus and tooltips can open, and the element's :hover CSS is forced. " +
         'Pages cannot be made to see a real mouse, so a site that checks event.isTrusted will not react. ' +
         'Call hover_element with hover: false to leave. Measure or screenshot now.',
+    };
+  },
+  async drag_element({ elementId: id, toElementId, to, steps }) {
+    const el = elementOf(id);
+    const start = bringIntoView(el);
+    const src = topAt(el, start.x, start.y);
+    let end: { x: number; y: number };
+    if (toElementId) {
+      const r = elementOf(toElementId).getBoundingClientRect();
+      end = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      if (!r.width || !r.height) return fail('The target has no size on the page (hidden?).');
+    } else end = to!;
+    if (end.x < 0 || end.y < 0 || end.x > innerWidth || end.y > innerHeight)
+      return fail(
+        `The end point (${Math.round(end.x)}, ${Math.round(end.y)}) is outside the viewport (${innerWidth}×${innerHeight}); scroll_into_view the target first.`,
+      );
+    const r = await dragFromTo(src, start, end, steps);
+    return {
+      success: true,
+      mode: r.mode,
+      from: { x: Math.round(start.x), y: Math.round(start.y) },
+      to: { x: Math.round(end.x), y: Math.round(end.y) },
+      ...(r.accepted !== null && { dropAccepted: r.accepted }),
+      endedOn: summary(r.endedOn),
+      note:
+        'Events were sent like a real drag. A library that checks event.isTrusted ignores them. ' +
+        (r.mode === 'html5'
+          ? 'dropAccepted is false when no element under the end point accepted the drop (dragover not cancelled).'
+          : 'The page reacts only if it listens for pointer or mouse events; check the result with a screenshot or get_element_details.'),
     };
   },
   type_text({ elementId: id, text, clear, submit }) {

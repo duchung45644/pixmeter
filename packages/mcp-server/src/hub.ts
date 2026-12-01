@@ -1,0 +1,203 @@
+/**
+ * The hub: the one process that holds the extension connection and serves every agent session on
+ * this machine. Sessions in other processes reach it on ws://127.0.0.1:<port>/agent (link.ts).
+ *
+ * A tab belongs to the first session that uses it. Another session that touches it gets a plain
+ * error telling it to open a tab of its own (open_tab); the owner is released when its session ends.
+ */
+import { randomUUID } from 'node:crypto';
+import type { WebSocket } from 'ws';
+import { Bridge, tokenMatches, type ExtensionInfo } from './bridge.ts';
+import type { Caller } from './caller.ts';
+import {
+  HANDSHAKE_TIMEOUT_MS,
+  TABLESS_TYPES,
+  isMcpType,
+  validateCall,
+  type AgentInfo,
+  type CallOutcome,
+  type McpType,
+} from './protocol.gen.ts';
+
+/** Frames between a session process and the hub (not the extension protocol). */
+export type AgentFrame =
+  | { type: 'hello'; token: string; client: AgentInfo | null }
+  | { type: 'call'; id: number; command: string; payload: unknown }
+  | { type: 'client'; client: AgentInfo | null };
+export type HubFrame =
+  | { type: 'welcome'; ext: ExtensionInfo | null }
+  | { type: 'status'; ext: ExtensionInfo | null }
+  | { type: 'reject'; reason: string }
+  | ({ type: 'result'; id: number } & CallOutcome);
+
+export const tabInUse = (tabId: number) =>
+  `Tab ${tabId} is in use by another agent session. Use open_tab to open a page in a tab of your own, ` +
+  'or pick a tab that list_tabs does not mark owner: "other".';
+
+const isTabless = (c: string) => (TABLESS_TYPES as readonly string[]).includes(c);
+
+export class Hub {
+  readonly #bridge: Bridge;
+  readonly #sessions = new Map<string, AgentInfo | null>();
+  readonly #owner = new Map<number, string>();
+  readonly #listeners = new Set<() => void>();
+
+  constructor(bridge: Bridge) {
+    this.#bridge = bridge;
+  }
+
+  /** The extension connected or disconnected. */
+  notifyExtension(): void {
+    for (const l of this.#listeners) l();
+  }
+  onExtensionChange(fn: () => void): () => void {
+    this.#listeners.add(fn);
+    return () => this.#listeners.delete(fn);
+  }
+
+  get connected(): ExtensionInfo | null {
+    return this.#bridge.connected;
+  }
+
+  get sessionCount(): number {
+    return this.#sessions.size;
+  }
+
+  /** Open a session; the returned caller is that session's view of the hub. */
+  session(id: string = randomUUID(), client: AgentInfo | null = null): Caller & { end(): void } {
+    this.#sessions.set(id, client);
+    this.#refreshClient();
+    const bridge = this.#bridge;
+    return {
+      get connected() {
+        return bridge.connected;
+      },
+      call: (command, payload) => this.#call(id, command, payload),
+      setClient: (c) => {
+        if (!this.#sessions.has(id)) return;
+        this.#sessions.set(id, c);
+        this.#refreshClient();
+      },
+      end: () => this.#end(id),
+    };
+  }
+
+  #end(id: string): void {
+    if (!this.#sessions.delete(id)) return;
+    for (const [tab, owner] of this.#owner) if (owner === id) this.#owner.delete(tab);
+    this.#refreshClient();
+  }
+
+  /** The popover names one agent; with several it says how many more there are. */
+  #refreshClient(): void {
+    const infos = [...this.#sessions.values()];
+    const first = infos.find((c) => c);
+    if (!first || !infos.length) return this.#bridge.setClient(null);
+    const more = infos.length - 1;
+    this.#bridge.setClient(
+      more > 0 ? { ...first, name: `${first.name} (+${more})`.slice(0, 200) } : first,
+    );
+  }
+
+  async #call(sid: string, command: McpType, payload: unknown): Promise<CallOutcome> {
+    const tabId = (payload as { tabId?: unknown } | null)?.tabId;
+    if (isTabless(command) || typeof tabId !== 'number') {
+      const r = await this.#bridge.call(command, payload);
+      if (!r.ok) return r;
+      if (command === 'list_tabs') return { ok: true, data: this.#withOwners(r.data, sid) };
+      if (command === 'open_tab') {
+        const id = (r.data as { tabId?: unknown } | null)?.tabId;
+        if (typeof id === 'number' && this.#sessions.has(sid)) this.#owner.set(id, sid);
+      }
+      return r;
+    }
+    const owner = this.#owner.get(tabId);
+    if (owner && owner !== sid && this.#sessions.has(owner))
+      return { ok: false, error: tabInUse(tabId) };
+    if (this.#sessions.has(sid)) this.#owner.set(tabId, sid);
+    const r = await this.#bridge.call(command, payload);
+    if (!r.ok && /^No tab with id/.test(r.error) && this.#owner.get(tabId) === sid)
+      this.#owner.delete(tabId); // closed: do not keep a claim on it
+    return r;
+  }
+
+  /** list_tabs: add `owner` ("you", "other" or null) to every tab. */
+  #withOwners(data: unknown, sid: string): unknown {
+    const d = data as { tabs?: { tabId: number }[] } | null;
+    if (!d || !Array.isArray(d.tabs)) return data;
+    return {
+      ...d,
+      tabs: d.tabs.map((t) => {
+        const o = this.#owner.get(t.tabId);
+        const live = o !== undefined && this.#sessions.has(o);
+        return { ...t, owner: live ? (o === sid ? 'you' : 'other') : null };
+      }),
+    };
+  }
+
+  /** Serve one agent process that connected to /agent. */
+  serve(ws: WebSocket, token: string, handshakeMs = HANDSHAKE_TIMEOUT_MS): void {
+    let session: (Caller & { end(): void }) | null = null;
+    const send = (f: HubFrame) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(f));
+    const handshake = setTimeout(() => ws.close(), handshakeMs);
+    const stopWatching = this.onExtensionChange(() =>
+      send({ type: 'status', ext: this.connected }),
+    );
+    ws.on('message', (data, isBinary) => {
+      if (isBinary) return;
+      let f: Partial<AgentFrame> & Record<string, unknown>;
+      try {
+        f = JSON.parse(data.toString()) as typeof f;
+      } catch {
+        return;
+      }
+      if (!session) {
+        if (f.type !== 'hello') return;
+        clearTimeout(handshake);
+        if (!tokenMatches(token, f.token)) {
+          send({ type: 'reject', reason: 'bad token' });
+          ws.close();
+          return;
+        }
+        session = this.session(randomUUID(), cleanClient(f.client));
+        send({ type: 'welcome', ext: this.connected });
+        return;
+      }
+      if (f.type === 'client') session.setClient(cleanClient(f.client));
+      else if (f.type === 'call' && typeof f.id === 'number') {
+        const id = f.id;
+        const command = f.command;
+        const reply = (o: CallOutcome) => send({ type: 'result', id, ...o });
+        if (!isMcpType(command)) return reply({ ok: false, error: 'Unknown command.' });
+        const v = validateCall(command, f.payload);
+        if (!v.ok) return reply({ ok: false, error: v.error });
+        void session
+          .call(command, v.payload)
+          .then(reply, (e: unknown) =>
+            reply({ ok: false, error: String((e as Error)?.message ?? e) }),
+          );
+      }
+    });
+    const end = () => {
+      clearTimeout(handshake);
+      stopWatching();
+      session?.end();
+      session = null;
+    };
+    ws.on('close', end);
+    ws.on('error', () => {
+      end();
+      ws.terminate();
+    });
+  }
+}
+
+const cleanClient = (v: unknown): AgentInfo | null => {
+  const c = v as { name?: unknown; version?: unknown } | null;
+  return c && typeof c.name === 'string'
+    ? {
+        name: c.name.slice(0, 200),
+        version: typeof c.version === 'string' ? c.version.slice(0, 50) : '',
+      }
+    : null;
+};

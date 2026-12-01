@@ -160,13 +160,19 @@ Máy chủ cung cấp mỗi lệnh một công cụ, cộng thêm `ping`. Mọi 
 | `check_text_overflow`       | Chữ bị cắt, bị rút gọn hoặc tràn ra khỏi khung                                           |
 | `hover_element`             | Hover một element: gửi sự kiện chuột và ép CSS `:hover`                                  |
 | `screenshot_at_breakpoints` | Một ảnh chụp trang ở nhiều độ rộng cạnh nhau                                             |
+| `open_tab`                  | Mở một trang trong tab mới và bật Pixmeter ở đó                                          |
+| `drag_element`              | Kéo một element tới element khác hoặc một điểm                                           |
 
 Cấu trúc tham số đầy đủ của từng lệnh có trong `docs/mcp-protocol.md` của repository.
+
+## Nhiều agent cùng lúc
+
+Bạn có thể chạy nhiều agent (ví dụ nhiều phiên Claude) trên cùng một trình duyệt. Server đầu tiên giữ kết nối với Pixmeter, các server sau tự nối vào, không cần cấu hình. Mỗi tab chỉ một agent dùng tại một thời điểm: agent thấy tab đang bị dùng thì mở tab mới bằng `open_tab`, lệnh này cần bật **Cho agent tự bật Pixmeter** trong cài đặt. `list_tabs` cho biết tab nào là của bạn (`owner`).
 
 ## Khắc phục sự cố
 
 - **Cứ ở trạng thái Đang chờ agent**: máy chủ chưa chạy. Kiểm tra agent đã khởi động nó chưa (danh sách MCP hoặc log của agent), đường dẫn tới `cli.js` có đúng không và máy đã có Node 18 trở lên chưa.
-- **Máy chủ thoát ngay**: cổng 47347 đã bị chiếm (một bản máy chủ khác đang chạy), thiếu mã hoặc mã sai định dạng, hoặc thiếu `--extension-id`. Máy chủ sẽ in ra lý do.
+- **Máy chủ thoát ngay**: cổng 47347 đang bị một chương trình khác giữ mà không phải hub Pixmeter tương thích (ví dụ bản `@pixmeter/mcp-server` cũ; các bản mới tự nối vào nhau), thiếu mã hoặc mã sai định dạng, hoặc thiếu `--extension-id`. Máy chủ sẽ in ra lý do.
 - **Kết nối bị từ chối**: mã trong cấu hình của agent không khớp với mã Pixmeter đang hiện, hoặc sai ID tiện ích. Sao chép lại prompt và cập nhật cấu hình. Sau khi bị từ chối, bấm **Kết nối** lại.
 - **MCP đã lỗi thời**: máy chủ cũ hơn phiên bản tiện ích yêu cầu. Build lại hoặc khởi động lại agent để nó chạy bản mới.
 - **"Pixmeter is not active on this tab."**: bật Pixmeter trên tab đó; agent chỉ làm việc được với những tab đang bật Pixmeter.

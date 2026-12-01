@@ -11,6 +11,7 @@ import {
   MCP_STATES,
   MCP_TYPES,
   SCROLL_BLOCKS,
+  TABLESS_TYPES,
   WAIT_STATES,
   type McpType,
 } from './protocol.gen.ts';
@@ -652,9 +653,32 @@ const SPECS: Record<McpType, Spec> = {
       },
     },
   ],
+  open_tab: [
+    'Open a page in a NEW tab and turn Pixmeter on there; returns its tabId. Use it when the tab you wanted is in use by another agent session ("tab is in use"), ' +
+      'or to look at another page. The tab becomes the active tab. Needs "Let the agent turn Pixmeter on" in the Pixmeter settings.',
+    { url: str(LIMITS.url, 'http(s) URL to open.', 1) },
+    ['url'],
+  ],
+  drag_element: [
+    'Drag an element to another element or to a point: presses on its centre, moves in steps, releases. Works with HTML5 drag and drop (draggable) and with pointer-based sliders, resizers and sortable lists. ' +
+      'Events are sent from the page, so a library that checks event.isTrusted ignores them. The end point must be inside the viewport.',
+    {
+      ...EL,
+      toElementId: elementIdS('Drop on the centre of this element.'),
+      to: point('Or drop at this viewport point.'),
+      steps: {
+        type: 'integer',
+        minimum: 1,
+        maximum: LIMITS.dragStepsMax,
+        default: LIMITS.dragStepsDefault,
+        description: 'Pointer moves between press and release.',
+      },
+    },
+    ['elementId'],
+  ],
 };
 
-const NO_TAB: readonly string[] = ['list_tabs', 'fetch_stylesheet'];
+const NO_TAB: readonly string[] = TABLESS_TYPES;
 
 export const COMMAND_TOOLS: ToolDef[] = MCP_TYPES.map((name) => {
   const [description, props = {}, req = []] = SPECS[name];

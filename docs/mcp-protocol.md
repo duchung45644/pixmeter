@@ -79,7 +79,7 @@ Server → extension
 
 ## Commands
 
-`MCP_TYPES` lists the 72 command names (the 47 legacy ones, 5 agent-control ones, measure_distance and check_contrast, then 11 for annotating, comparing and measuring, then 7 for inspecting); `validateCall(command, payload)` is the schema. Every
+`MCP_TYPES` lists the 74 command names (the 47 legacy ones, 5 agent-control ones, measure_distance and check_contrast, then 11 for annotating, comparing and measuring, then 7 for inspecting, `open_tab` and `drag_element`); `validateCall(command, payload)` is the schema. Every
 command except `list_tabs` and `fetch_stylesheet` needs `tabId` (an integer from `list_tabs`);
 without it the error is "`<command>` requires a numeric tabId.". Unknown fields are dropped.
 An unknown command gives "Unknown action. Update the Pixmeter extension to the latest version.".
@@ -155,6 +155,8 @@ Common fields:
 | `check_text_overflow` | `elementId?`, `limit?`, `viewportId?` | `{scanned, issues: [{id, kinds, hiddenPx, client, scroll, text}]}`; kinds: `clipped-x`, `clipped-y`, `ellipsis`, `line-clamp`, `spills-x` |
 | `hover_element` | `elementId`, `hover?` (default true), `viewportId?` | `{success, hover, target}`; sends mouseover/mouseenter/mousemove and forces `:hover` CSS |
 | `screenshot_at_breakpoints` | `widths?` (1–6, default 375/768/1280), `height?` (300–3000, default 800) | one image with a frame per width, plus the viewports; stays in responsive mode. 40 s command timeout |
+| `open_tab` | `url` (http or https) | `{success, tabId, url, title}`; opens an active tab and turns Pixmeter on there. Needs the user's "Let the agent turn Pixmeter on". No `tabId` in the payload. 40 s command timeout |
+| `drag_element` | `elementId`, one of `toElementId` or `to: {x, y}`, `steps?` (1–100, default 10), `viewportId?` | `{success, mode: 'html5' \| 'pointer', from, to, dropAccepted?, endedOn}`; events are not trusted |
 | `check_contrast` | `elementId` | `{foreground, background, ratio, level: AAA\|AA\|fail, largeText, required, suggestedForeground?}`; `background: null` over an image |
 
 Agent input is synthetic (`isTrusted` is false): sites that check it ignore these events. Pixmeter's
@@ -219,3 +221,9 @@ Agent config for a local build (e.g. `.mcp.json` / Claude Desktop):
   }
 }
 ```
+
+## Several agent sessions
+
+Any number of agent sessions can share one browser. The first `pixmeter-mcp` process becomes the **hub**: it listens on the port and holds the extension's WebSocket. A later process finds the port taken and joins the hub as a session on `ws://127.0.0.1:<port>/agent` (first frame `hello` with the same token; a request that carries an `Origin` header, which every web page does, is refused). When the hub process exits, one of the remaining sessions takes over, and the extension reconnects on its own.
+
+A tab belongs to the first session that sends a command for it (or opens it with `open_tab`). Another session that targets it gets the error "Tab N is in use by another agent session…" and should `open_tab` its own. `list_tabs` adds `owner` (`you`, `other` or `null`) to each tab. A session's tabs are released when it ends or when a call finds the tab closed.
