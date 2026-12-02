@@ -91,11 +91,19 @@ export type ExtensionFrame = HelloFrame | PongFrame | ResultFrame;
 export interface AgentInfo {
   name: string;
   version: string;
+  /** Which session this is (the agent's project folder, or --name). */
+  label?: string;
+  /** Tabs this session holds (only in `clients`, from a shared hub). */
+  tabs?: number;
 }
+/** Most agent sessions a welcome / client frame lists. */
+export const MAX_CLIENTS = 20;
 export interface WelcomeFrame {
   type: 'welcome';
   serverVersion: string;
   client: AgentInfo | null;
+  /** Every agent session on this server (newer servers); `client` stays for older extensions. */
+  clients?: AgentInfo[];
 }
 export interface RejectFrame {
   type: 'reject';
@@ -112,6 +120,7 @@ export interface CallFrame {
 export interface ClientFrame {
   type: 'client';
   client: AgentInfo | null;
+  clients?: AgentInfo[];
 }
 export interface PingFrame {
   type: 'ping';
@@ -125,7 +134,21 @@ const isStr = (v: unknown, max: number): v is string => typeof v === 'string' &&
 function agent(v: unknown): AgentInfo | null | undefined {
   if (v === null) return null;
   if (!isObj(v) || !isStr(v.name, 200)) return undefined;
-  return { name: v.name, version: isStr(v.version, 50) ? v.version : '' };
+  const tabs =
+    Number.isSafeInteger(v.tabs) && (v.tabs as number) >= 0 ? (v.tabs as number) : undefined;
+  return {
+    name: v.name,
+    version: isStr(v.version, 50) ? v.version : '',
+    ...(isStr(v.label, 80) && v.label && { label: v.label }),
+    ...(tabs !== undefined && { tabs }),
+  };
+}
+
+/** The session list, or undefined when absent or unusable (the caller falls back to `client`). */
+function agents(v: unknown): AgentInfo[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out = v.slice(0, MAX_CLIENTS).map(agent);
+  return out.every((a): a is AgentInfo => !!a) ? out : undefined;
 }
 
 export const isCallId = (v: unknown): v is CallId =>
@@ -152,7 +175,13 @@ export function parseFrame(text: unknown): ServerFrame | null {
     case 'welcome': {
       const client = v.client === undefined ? null : agent(v.client);
       if (!isStr(v.serverVersion, 50) || client === undefined) return null;
-      return { type: 'welcome', serverVersion: v.serverVersion, client };
+      const clients = agents(v.clients);
+      return {
+        type: 'welcome',
+        serverVersion: v.serverVersion,
+        client,
+        ...(clients && { clients }),
+      };
     }
     case 'reject':
       return { type: 'reject', reason: isStr(v.reason, 500) ? v.reason : '' };
@@ -161,7 +190,9 @@ export function parseFrame(text: unknown): ServerFrame | null {
       return { type: 'call', id: v.id, command: v.command, payload: v.payload ?? {} };
     case 'client': {
       const client = agent(v.client);
-      return client === undefined ? null : { type: 'client', client };
+      if (client === undefined) return null;
+      const clients = agents(v.clients);
+      return { type: 'client', client, ...(clients && { clients }) };
     }
     case 'ping':
       return { type: 'ping' };

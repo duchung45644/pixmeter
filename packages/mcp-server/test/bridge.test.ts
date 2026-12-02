@@ -322,20 +322,20 @@ describe('config', () => {
           prompt,
         );
       expect(cmd?.[1]).toBe('@pixmeter/mcp-server');
-      expect(parseConfig(cmd![2]!.split(' '), { PIXMETER_MCP_TOKEN: cmd![3] })).toEqual({
-        token: TOKEN,
-        extensionId: EXT_ID,
-        port,
-      });
+      expect(
+        parseConfig(cmd![2]!.split(' '), { PIXMETER_MCP_TOKEN: cmd![3] }, '/home/me/shop'),
+      ).toEqual({ token: TOKEN, extensionId: EXT_ID, port, label: 'shop' });
     }
   });
 
   it('reads the token from PIXMETER_MCP_TOKEN and the id from --extension-id', () => {
-    expect(parseConfig(['--extension-id', EXT_ID], { PIXMETER_MCP_TOKEN: TOKEN })).toEqual({
-      token: TOKEN,
-      extensionId: EXT_ID,
-      port: MCP_PORT,
-    });
+    expect(
+      parseConfig(['--extension-id', EXT_ID], { PIXMETER_MCP_TOKEN: TOKEN }, '/w/ruler'),
+    ).toEqual({ token: TOKEN, extensionId: EXT_ID, port: MCP_PORT, label: 'ruler' });
+    // the session name: --name, then PIXMETER_SESSION_NAME, then the project folder
+    const env = { PIXMETER_MCP_TOKEN: TOKEN, PIXMETER_SESSION_NAME: 'review' };
+    expect(parseConfig(['--extension-id', EXT_ID], env, '/w/ruler').label).toBe('review');
+    expect(parseConfig(['--extension-id', EXT_ID, '--name', 'fix css'], env).label).toBe('fix css');
     expect(
       parseConfig([`--extension-id=${EXT_ID}`, '--port', '5000'], { PIXMETER_MCP_TOKEN: TOKEN })
         .port,

@@ -25,7 +25,7 @@ async function main(): Promise<void> {
     log((e as Error).message);
     process.exit(1);
   }
-  const server = createMcpServer(link, VERSION);
+  const server = createMcpServer(link, VERSION, cfg.label);
   let stopping = false;
   // a hub keeps serving the other agent sessions until they are gone (at most 10s on a signal)
   const stop = (lingerMs: number) => {

@@ -60,6 +60,8 @@ export interface SocketSnapshot {
   state: SocketState;
   serverVersion: string | null;
   client: AgentInfo | null;
+  /** Every agent session (a shared hub lists them all); [client] from older servers. */
+  clients: AgentInfo[];
   /** The server's reason for the last reject ('bad token', 'unsupported protocol …'). */
   rejectReason: string | null;
 }
@@ -91,7 +93,13 @@ export class McpSocket {
   #handshake: ReturnType<typeof setTimeout> | undefined;
   #delay = BACKOFF_MIN_MS;
   #running = false;
-  #snap: SocketSnapshot = { state: 'idle', serverVersion: null, client: null, rejectReason: null };
+  #snap: SocketSnapshot = {
+    state: 'idle',
+    serverVersion: null,
+    client: null,
+    clients: [],
+    rejectReason: null,
+  };
 
   constructor(private readonly opts: McpSocketOptions) {
     live.socket = this;
@@ -131,7 +139,13 @@ export class McpSocket {
     this.#retry = undefined;
     this.#drop();
     setRetryAlarm(false);
-    this.#set({ state: 'idle', serverVersion: null, client: null, rejectReason: null });
+    this.#set({
+      state: 'idle',
+      serverVersion: null,
+      client: null,
+      clients: [],
+      rejectReason: null,
+    });
   }
 
   #set(patch: Partial<SocketSnapshot>): void {
@@ -159,7 +173,13 @@ export class McpSocket {
   }
 
   async #connect(): Promise<void> {
-    this.#set({ state: 'connecting', serverVersion: null, client: null, rejectReason: null });
+    this.#set({
+      state: 'connecting',
+      serverVersion: null,
+      client: null,
+      clients: [],
+      rejectReason: null,
+    });
     let token: string;
     try {
       token = await this.opts.token();
@@ -197,7 +217,12 @@ export class McpSocket {
           this.#handshake = undefined;
           this.#delay = BACKOFF_MIN_MS;
           setRetryAlarm(false);
-          this.#set({ state: 'open', serverVersion: f.serverVersion, client: f.client });
+          this.#set({
+            state: 'open',
+            serverVersion: f.serverVersion,
+            client: f.client,
+            clients: f.clients ?? (f.client ? [f.client] : []),
+          });
         } else if (f.type === 'reject') {
           this.#drop();
           clearTimeout(this.#retry);
@@ -208,12 +233,14 @@ export class McpSocket {
             state: 'rejected',
             serverVersion: null,
             client: null,
+            clients: [],
             rejectReason: f.reason ?? null,
           });
         }
         return; // nothing else counts before welcome (a call gets no reply)
       }
-      if (f.type === 'client') this.#set({ client: f.client });
+      if (f.type === 'client')
+        this.#set({ client: f.client, clients: f.clients ?? (f.client ? [f.client] : []) });
       else if (f.type === 'call') {
         let done = false;
         const reply: Reply = (r) => {
@@ -232,7 +259,13 @@ export class McpSocket {
   #lost(): void {
     this.#drop();
     if (!this.#running) return;
-    this.#set({ state: 'connecting', serverVersion: null, client: null, rejectReason: null });
+    this.#set({
+      state: 'connecting',
+      serverVersion: null,
+      client: null,
+      clients: [],
+      rejectReason: null,
+    });
     setRetryAlarm(true);
     clearTimeout(this.#retry);
     const wait = this.#delay;

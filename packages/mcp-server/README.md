@@ -37,11 +37,12 @@ claude mcp add Pixmeter -e PIXMETER_MCP_TOKEN=<token> -- npx -y @pixmeter/mcp-se
 
 ## Options
 
-| Option                     | Required | Description                                      |
-| -------------------------- | -------- | ------------------------------------------------ |
-| `--extension-id <id>`      | yes      | The Pixmeter extension ID (32 letters a–p).      |
-| `PIXMETER_MCP_TOKEN` (env) | yes      | The token shown by Pixmeter. Keep it private.    |
-| `--port <n>`               | no       | WebSocket port on 127.0.0.1 (default **47347**). |
+| Option                                           | Required | Description                                                                 |
+| ------------------------------------------------ | -------- | --------------------------------------------------------------------------- |
+| `--extension-id <id>`                            | yes      | The Pixmeter extension ID (32 letters a–p).                                 |
+| `PIXMETER_MCP_TOKEN` (env)                       | yes      | The token shown by Pixmeter. Keep it private.                               |
+| `--port <n>`                                     | no       | WebSocket port on 127.0.0.1 (default **47347**).                            |
+| `--name <text>` or `PIXMETER_SESSION_NAME` (env) | no       | Name shown for this session in Pixmeter (default: the project folder name). |
 
 ## What the agent can do
 

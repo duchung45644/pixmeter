@@ -39,12 +39,39 @@
 <div class="flex w-75 flex-col gap-2 text-[12px]" data-mcp-popover>
   <div class="text-[13px] font-semibold">{i18n.t('mcp.dockTitle')}</div>
   {#if s.connected}
-    <div class="flex items-baseline justify-between gap-2">
-      <span class="truncate font-medium" data-mcp-agent
-        >{s.client?.name || i18n.t('mcp.unknownAgent')}</span
-      >
-      {#if s.client?.version}<span class="font-mono text-fg-muted">{s.client.version}</span>{/if}
-    </div>
+    {#if s.clients.length > 1}
+      <div class="text-fg-muted" data-mcp-sessions>
+        {i18n.t('mcp.sessions', [String(s.clients.length)])}
+      </div>
+      <ul class="flex flex-col gap-1">
+        {#each s.clients as c, i (i)}
+          <li class="flex flex-col" data-mcp-agent>
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="truncate font-medium" title={c.label}
+                >{c.label || c.name || i18n.t('mcp.unknownAgent')}</span
+              >
+              <span class="shrink-0 text-fg-muted">
+                {c.tabs ? i18n.t('mcp.sessionTabs', [String(c.tabs)]) : i18n.t('mcp.sessionNoTabs')}
+              </span>
+            </div>
+            {#if c.label}
+              <span class="truncate text-[11px] text-fg-muted"
+                >{c.name}{#if c.version}&nbsp;<span class="font-mono">{c.version}</span>{/if}</span
+              >
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {:else}
+      <div class="flex items-baseline justify-between gap-2">
+        <span class="truncate font-medium" data-mcp-agent
+          >{s.clients[0]?.label
+            ? `${s.clients[0].label} · ${s.clients[0].name}`
+            : s.clients[0]?.name || s.client?.name || i18n.t('mcp.unknownAgent')}</span
+        >
+        {#if s.client?.version}<span class="font-mono text-fg-muted">{s.client.version}</span>{/if}
+      </div>
+    {/if}
     {#if s.serverVersion}
       <div class="font-mono text-fg-muted">MCP {s.serverVersion}</div>
     {/if}

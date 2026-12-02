@@ -84,6 +84,23 @@ describe('parseFrame', () => {
       type: 'client',
       client: { name: 'claude-code', version: '2' },
     });
+    expect(
+      parseFrame(
+        '{"type":"client","client":null,"clients":[{"name":"a","version":"1","tabs":2,"label":"shop"},{"name":"b"}]}',
+      ),
+    ).toEqual({
+      type: 'client',
+      client: null,
+      clients: [
+        { name: 'a', version: '1', label: 'shop', tabs: 2 },
+        { name: 'b', version: '' },
+      ],
+    });
+    // a broken list is dropped, the frame is kept (the extension falls back to `client`)
+    expect(parseFrame('{"type":"client","client":null,"clients":[{}]}')).toEqual({
+      type: 'client',
+      client: null,
+    });
     expect(parseFrame('{"type":"ping"}')).toEqual({ type: 'ping' });
     expect(parseFrame('{"type":"reject","reason":"bad token"}')).toEqual({
       type: 'reject',

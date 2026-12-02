@@ -1,5 +1,6 @@
 /** CLI arguments and environment. */
 import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { MCP_PORT, TOKEN_RE } from './protocol.gen.ts';
 
 export const EXTENSION_ID_RE = /^[a-p]{32}$/;
@@ -8,10 +9,16 @@ export interface CliConfig {
   token: string;
   extensionId: string;
   port: number;
+  /** Shown next to the agent in Pixmeter: --name, PIXMETER_SESSION_NAME, or the project folder. */
+  label: string;
 }
 
 /** Parse argv + env; throws a message for the user. */
-export function parseConfig(argv: string[], env: NodeJS.ProcessEnv): CliConfig {
+export function parseConfig(
+  argv: string[],
+  env: NodeJS.ProcessEnv,
+  cwd: string = process.cwd(),
+): CliConfig {
   const arg = (name: string): string | undefined => {
     const i = argv.indexOf(name);
     if (i >= 0) return argv[i + 1];
@@ -31,7 +38,8 @@ export function parseConfig(argv: string[], env: NodeJS.ProcessEnv): CliConfig {
   const port = portRaw === undefined ? MCP_PORT : Number(portRaw);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error('--port must be 1-65535.');
-  return { token, extensionId, port };
+  const label = (arg('--name') ?? env.PIXMETER_SESSION_NAME ?? basename(cwd)).trim().slice(0, 80);
+  return { token, extensionId, port, label };
 }
 
 export const VERSION: string = (

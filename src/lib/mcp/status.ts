@@ -16,6 +16,8 @@ export interface McpStatus {
   versionMismatch: boolean;
   serverVersion: string | null;
   client: AgentInfo | null;
+  /** Every connected agent session, with the tabs each holds when the server says. */
+  clients: AgentInfo[];
 }
 
 export const IDLE_STATUS: McpStatus = {
@@ -27,6 +29,7 @@ export const IDLE_STATUS: McpStatus = {
   versionMismatch: false,
   serverVersion: null,
   client: null,
+  clients: [],
 };
 
 export function toStatus(
@@ -35,6 +38,7 @@ export function toStatus(
     state: string;
     serverVersion: string | null;
     client: AgentInfo | null;
+    clients?: AgentInfo[];
     rejectReason?: string | null;
   },
 ): McpStatus {
@@ -48,6 +52,7 @@ export function toStatus(
     versionMismatch: connected && isOutdated(s.serverVersion),
     serverVersion: connected ? s.serverVersion : null,
     client: connected ? s.client : null,
+    clients: connected ? (s.clients ?? (s.client ? [s.client] : [])) : [],
   };
 }
 

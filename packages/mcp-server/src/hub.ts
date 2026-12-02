@@ -13,6 +13,7 @@ import { Bridge, tokenMatches, type ExtensionInfo } from './bridge.ts';
 import type { Caller } from './caller.ts';
 import {
   HANDSHAKE_TIMEOUT_MS,
+  MAX_CLIENTS,
   TABLESS_TYPES,
   isMcpType,
   validateCall,
@@ -110,15 +111,36 @@ export class Hub {
     for (const l of this.#sessionListeners) l();
   }
 
-  /** The popover names one agent; with several it says how many more there are. */
+  /**
+   * Tell the extension who is connected: `clients` lists every session with the tabs it holds;
+   * `client` names one with "(+N)" for extensions that predate the list.
+   */
   #refreshClient(): void {
-    const infos = [...this.#sessions.values()];
-    const first = infos.find((c) => c);
-    if (!first || !infos.length) return this.#bridge.setClient(null);
-    const more = infos.length - 1;
-    this.#bridge.setClient(
-      more > 0 ? { ...first, name: `${first.name} (+${more})`.slice(0, 200) } : first,
-    );
+    const ids = [...this.#sessions.keys()];
+    const tabs = (id: string) => [...this.#owner.values()].filter((o) => o === id).length;
+    const clients = ids
+      .slice(0, MAX_CLIENTS)
+      .map((id) => ({ ...(this.#sessions.get(id) ?? { name: '', version: '' }), tabs: tabs(id) }));
+    const first = [...this.#sessions.values()].find((c) => c);
+    const more = ids.length - 1;
+    const client = !first
+      ? null
+      : more > 0
+        ? { ...first, name: `${first.name} (+${more})`.slice(0, 200) }
+        : first;
+    const key = JSON.stringify([client, clients]);
+    if (key === this.#sentClients) return;
+    this.#sentClients = key;
+    this.#bridge.setClient(client, clients);
+  }
+  #sentClients = '';
+
+  /** Set or drop a tab's owner, and update the session list when that changes a count. */
+  #own(tabId: number, sid: string | null): void {
+    if (sid === null) this.#owner.delete(tabId);
+    else if (this.#owner.get(tabId) !== sid) this.#owner.set(tabId, sid);
+    else return;
+    this.#refreshClient();
   }
 
   async #call(sid: string, command: McpType, payload: unknown): Promise<CallOutcome> {
@@ -129,17 +151,17 @@ export class Hub {
       if (command === 'list_tabs') return { ok: true, data: this.#withOwners(r.data, sid) };
       if (command === 'open_tab') {
         const id = (r.data as { tabId?: unknown } | null)?.tabId;
-        if (typeof id === 'number' && this.#sessions.has(sid)) this.#owner.set(id, sid);
+        if (typeof id === 'number' && this.#sessions.has(sid)) this.#own(id, sid);
       }
       return r;
     }
     const owner = this.#owner.get(tabId);
     if (owner && owner !== sid && this.#sessions.has(owner))
       return { ok: false, error: tabInUse(tabId) };
-    if (this.#sessions.has(sid)) this.#owner.set(tabId, sid);
+    if (this.#sessions.has(sid)) this.#own(tabId, sid);
     const r = await this.#bridge.call(command, payload);
     if (!r.ok && /^No tab with id/.test(r.error) && this.#owner.get(tabId) === sid)
-      this.#owner.delete(tabId); // closed: do not keep a claim on it
+      this.#own(tabId, null); // closed: do not keep a claim on it
     return r;
   }
 
@@ -218,11 +240,12 @@ const cleanClaims = (v: unknown): number[] =>
   Array.isArray(v) ? v.filter((t): t is number => Number.isSafeInteger(t)).slice(0, 1000) : [];
 
 const cleanClient = (v: unknown): AgentInfo | null => {
-  const c = v as { name?: unknown; version?: unknown } | null;
+  const c = v as { name?: unknown; version?: unknown; label?: unknown } | null;
   return c && typeof c.name === 'string'
     ? {
         name: c.name.slice(0, 200),
         version: typeof c.version === 'string' ? c.version.slice(0, 50) : '',
+        ...(typeof c.label === 'string' && c.label && { label: c.label.slice(0, 80) }),
       }
     : null;
 };

@@ -57,6 +57,7 @@ describe('handshake', () => {
       state: 'open',
       serverVersion: '0.5.1',
       client: { name: 'cursor', version: '1' },
+      clients: [{ name: 'cursor', version: '1' }], // an older server sends no list
       rejectReason: null,
     });
     last().receive({ type: 'call', id: 1, command: 'list_tabs', payload: {} });

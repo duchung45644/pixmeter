@@ -112,6 +112,7 @@ export class Bridge {
   #ext: WebSocket | null = null;
   #extInfo: ExtensionInfo | null = null;
   #client: AgentInfo | null = null;
+  #clients: AgentInfo[] | undefined;
   #pending = new Map<CallId, Pending>();
   #nextId = 1;
   #ping: ReturnType<typeof setInterval> | undefined;
@@ -200,9 +201,11 @@ export class Bridge {
   }
 
   /** Tell the extension which agent is connected (sent now if open, else in welcome). */
-  setClient(client: AgentInfo | null): void {
+  setClient(client: AgentInfo | null, clients?: AgentInfo[]): void {
     this.#client = client;
-    if (this.#extInfo) this.#send(this.#ext, { type: 'client', client });
+    this.#clients = clients;
+    if (this.#extInfo)
+      this.#send(this.#ext, { type: 'client', client, ...(clients && { clients }) });
   }
 
   /** Run one command in the extension. Payload must already be validated. */
@@ -328,7 +331,12 @@ export class Bridge {
       this.#failAll(ERR.disconnected);
       old.close();
     }
-    this.#send(ws, { type: 'welcome', serverVersion: this.#o.serverVersion, client: this.#client });
+    this.#send(ws, {
+      type: 'welcome',
+      serverVersion: this.#o.serverVersion,
+      client: this.#client,
+      ...(this.#clients && { clients: this.#clients }),
+    });
     clearInterval(this.#ping);
     this.#ping = setInterval(() => this.#send(this.#ext, { type: 'ping' }), this.#o.pingMs);
     this.#o.log?.(`extension connected (Pixmeter ${info.extVersion})`);

@@ -36,7 +36,7 @@ export function toContent(data: unknown): CallToolResult {
   return text(JSON.stringify(data ?? null));
 }
 
-export function createMcpServer(bridge: Caller, version: string): Server {
+export function createMcpServer(bridge: Caller, version: string, label = ''): Server {
   const server = new Server(
     { name: 'pixmeter', version },
     {
@@ -51,7 +51,13 @@ export function createMcpServer(bridge: Caller, version: string): Server {
   server.oninitialized = () => {
     const c = server.getClientVersion();
     bridge.setClient(
-      c ? { name: c.name.slice(0, 200), version: (c.version ?? '').slice(0, 50) } : null,
+      c
+        ? {
+            name: c.name.slice(0, 200),
+            version: (c.version ?? '').slice(0, 50),
+            ...(label && { label }),
+          }
+        : null,
     );
   };
   server.setRequestHandler(ListToolsRequestSchema, () => ({

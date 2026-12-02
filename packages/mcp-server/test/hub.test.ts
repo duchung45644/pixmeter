@@ -245,3 +245,28 @@ describe('hub and sessions', () => {
     expect(code).toBe(403);
   });
 });
+
+describe('session list for the extension', () => {
+  it('lists every session with the tabs it holds', async () => {
+    const port = await freePort();
+    const a = await link(port);
+    a.setClient({ name: 'agent-a', version: '1' });
+    const ext = await fakeExt(port, () => ({ ok: 1 }));
+    const frames: { clients?: { name: string; tabs?: number }[] }[] = [];
+    ext.ws.on('message', (d) => {
+      const f = JSON.parse(d.toString()) as { type: string };
+      if (f.type === 'client') frames.push(f);
+    });
+    const b = await link(port);
+    b.setClient({ name: 'agent-b', version: '2' });
+    await b.call('get_page_info', { tabId: 5 });
+    await until(() =>
+      frames.some((f) => f.clients?.some((c) => c.name === 'agent-b' && c.tabs === 1)),
+    );
+    const last = frames.at(-1)!;
+    expect(last.clients).toEqual([
+      { name: 'agent-a', version: '1', tabs: 0 },
+      { name: 'agent-b', version: '2', tabs: 1 },
+    ]);
+  });
+});
