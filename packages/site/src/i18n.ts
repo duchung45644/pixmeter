@@ -6,7 +6,7 @@ export const EDGE_URL =
 export const EXTENSION_ID = 'bkgdfebicmlicjnkgbemlidlnpbnaofh';
 /** Chrome Web Store listing; empty until it exists (Chrome visitors then see a 'coming soon' note). */
 export const CHROME_URL = '';
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 
 /** Showcase rows: id → screenshot in public/img (null: no image, icon only). */
 export const SHOWCASE_IMAGES: Record<string, string | null> = {
@@ -318,6 +318,29 @@ const en = {
     title: 'Changelog',
     lead: 'What changed in each version of Pixmeter.',
     releases: [
+      {
+        version: '1.3.0',
+        date: 'December 2, 2026',
+        groups: [
+          {
+            name: 'New',
+            items: [
+              'AI agents can annotate the page, take element, area and full-page screenshots, compare screenshots, and check spacing.',
+              'New inspection tools for agents: computed styles for many elements, alignment between boxes, style differences between two elements, what sits at a point, and cut-off text.',
+              'Agents can hover and drag elements, take screenshots at several screen widths, and open a new tab of their own (open_tab).',
+              'Several agent sessions can share one browser at the same time; each tab belongs to the session that used it first.',
+            ],
+          },
+          {
+            name: 'Changed',
+            items: [
+              'Screenshots taken by an agent keep the inspector overlay on screen and hide only the dock.',
+              'Guide lines that extend beyond an element are now dashed.',
+              'The MCP connection is smoother: Pixmeter reconnects within seconds when the server starts later, a refused token shows its own message with a retry button, and turning Pixmeter on in a tab that is still loading waits for it. Needs @pixmeter/mcp-server 3.1.',
+            ],
+          },
+        ],
+      },
       {
         version: '1.2.0',
         date: 'November 17, 2026',
@@ -695,6 +718,29 @@ const vi: Dict = {
     title: 'Nhật ký thay đổi',
     lead: 'Những gì thay đổi trong từng phiên bản Pixmeter.',
     releases: [
+      {
+        version: '1.3.0',
+        date: '02/12/2026',
+        groups: [
+          {
+            name: 'Mới',
+            items: [
+              'AI agent chú thích được trên trang, chụp ảnh phần tử, vùng chọn hoặc cả trang, so sánh ảnh và kiểm tra khoảng cách.',
+              'Công cụ kiểm tra mới cho agent: style đã tính của nhiều phần tử, độ thẳng hàng giữa các khối, khác biệt style giữa hai phần tử, phần tử tại một điểm và chữ bị cắt.',
+              'Agent rê chuột và kéo thả được phần tử, chụp trang ở nhiều độ rộng màn hình và tự mở tab mới (open_tab).',
+              'Nhiều phiên agent dùng chung một trình duyệt cùng lúc; mỗi tab thuộc về phiên dùng nó trước.',
+            ],
+          },
+          {
+            name: 'Thay đổi',
+            items: [
+              'Ảnh do agent chụp giữ nguyên lớp inspect trên màn hình, chỉ ẩn thanh dock.',
+              'Đường dóng kéo dài ra ngoài phần tử giờ là nét đứt.',
+              'Kết nối MCP mượt hơn: Pixmeter kết nối lại trong vài giây khi server khởi động sau, token bị từ chối có thông báo riêng kèm nút thử lại, và bật Pixmeter trên tab đang tải sẽ chờ tải xong. Cần @pixmeter/mcp-server 3.1.',
+            ],
+          },
+        ],
+      },
       {
         version: '1.2.0',
         date: '17/11/2026',
