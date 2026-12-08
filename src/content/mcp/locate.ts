@@ -53,7 +53,12 @@ const found = (el: Element, matchedOn: string, shown: string) => {
 export function findByText(
   root: Element,
   text: string,
-  { exact, caseSensitive, limit }: { exact: boolean; caseSensitive: boolean; limit: number },
+  {
+    exact,
+    caseSensitive,
+    limit,
+    visibleOnly = false,
+  }: { exact: boolean; caseSensitive: boolean; limit: number; visibleOnly?: boolean },
 ) {
   const is = matcher(text, exact, caseSensitive);
   const all = queryAllDeep(root, '*', isOwnHost).filter(
@@ -71,11 +76,31 @@ export function findByText(
       .filter((e) => !withAll.some((o) => o !== e && e.contains(o)))
       .map((e) => found(e, 'textContent', e.textContent ?? ''));
   }
+  let hiddenSkipped = 0;
+  if (visibleOnly) {
+    const shown = hits.filter((h) => seen(elementOf(h.id)));
+    hiddenSkipped = hits.length - shown.length;
+    hits = shown;
+  }
   return {
     count: hits.length,
     truncated: Math.max(0, hits.length - limit),
     matches: hits.slice(0, limit),
+    ...(hiddenSkipped && {
+      hiddenSkipped,
+      note: 'Hidden elements and ones smaller than 2×2 px were left out; pass visibleOnly: false to include them.',
+    }),
   };
+}
+
+/** Shown on the page with a usable size (screen-reader-only and collapsed copies are not). */
+function seen(el: Element): boolean {
+  const r = el.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2) return false;
+  const s = getComputedStyle(el);
+  if (s.visibility === 'hidden' || s.display === 'none' || s.opacity === '0') return false;
+  const clip = s.clipPath || s.clip;
+  return !/inset\(50%|rect\(0(px)?,? ?0(px)?,? ?0(px)?,? ?0(px)?\)/.test(clip);
 }
 
 const visible = (el: Element) => {
@@ -89,9 +114,9 @@ const visible = (el: Element) => {
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export const locateCommands: Commands = {
-  find_by_text({ text, exact, caseSensitive, limit, rootId }) {
+  find_by_text({ text, exact, caseSensitive, limit, rootId, visibleOnly }) {
     const root = rootId ? elementOf(rootId, `Root element ${rootId} not found.`) : document.body;
-    return findByText(root, text, { exact, caseSensitive, limit });
+    return findByText(root, text, { exact, caseSensitive, limit, visibleOnly });
   },
   scroll_into_view({ elementId: id, block }) {
     const el = elementOf(id);

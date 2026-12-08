@@ -399,3 +399,57 @@ describe('agent turns Pixmeter on: loading, discarded and parallel tabs', () => 
     expect(r).toMatchObject({ ok: true });
   });
 });
+
+describe('cross-tab compare and screenshots of background tabs', () => {
+  beforeEach(() => {
+    sendMessage.mockImplementation(async (tabId, msg) => {
+      const m = msg as { type: string; data: unknown[] };
+      if (m.type === 'ping') return { active: true };
+      if (m.type !== 'mcp_call') return undefined;
+      const [type] = m.data as [string];
+      if (type === 'get_computed_styles')
+        return {
+          ok: true,
+          data: {
+            elements: [
+              {
+                id: 'v-x',
+                styles: { color: tabId === 1 ? 'red' : 'blue', 'font-size': '14px' },
+              },
+            ],
+          },
+        };
+      return { ok: true, data: { type } };
+    });
+    browser.tabs.get = vi.fn(async (id: number) => tabs.find((t) => t.id === id)) as never;
+  });
+
+  it('compare_styles with otherTabId reads both tabs and returns what differs', async () => {
+    const r = await handleCall('compare_styles', {
+      tabId: 1,
+      elementId: 'v-a',
+      otherTabId: 2,
+      otherElementId: 'v-b',
+      properties: ['color', 'font-size'],
+    });
+    expect(r).toMatchObject({
+      ok: true,
+      data: {
+        a: { tabId: 1 },
+        b: { tabId: 2 },
+        identical: false,
+        differences: [{ property: 'color', a: 'red', b: 'blue' }],
+      },
+    });
+  });
+
+  it('brings a background tab to the front before a screenshot', async () => {
+    const update = vi.fn(async () => ({}));
+    browser.tabs.update = update as never;
+    await handleCall('get_screenshot', { tabId: 2 });
+    expect(update).toHaveBeenCalledWith(2, { active: true });
+    update.mockClear();
+    await handleCall('get_screenshot', { tabId: 1 }); // already on screen
+    expect(update).not.toHaveBeenCalled();
+  });
+});

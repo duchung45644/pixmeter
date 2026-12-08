@@ -25,7 +25,7 @@ const ruleRef = { stylesheet: 'a.css', selector: '.x', wrappers: [], occ: 0, sco
 
 describe('commands', () => {
   it('has the 47 legacy names first, then the agent-control and measuring commands', () => {
-    expect(MCP_TYPES).toHaveLength(74);
+    expect(MCP_TYPES).toHaveLength(76);
     expect(MCP_TYPES.slice(0, 47)).toEqual(LEGACY_10_15);
     expect(MCP_TYPES.slice(47)).toEqual([
       'enable_tab',
@@ -55,6 +55,8 @@ describe('commands', () => {
       'screenshot_at_breakpoints',
       'open_tab',
       'drag_element',
+      'close_capture',
+      'measure_children',
     ]);
     expect(isMcpType('get_page_info')).toBe(true);
     expect(isMcpType('toString')).toBe(false);
@@ -443,4 +445,39 @@ it('puts the token and extension id in the prompt', () => {
   const p = connectPrompt('T'.repeat(43), 'abcdef');
   expect(p).toContain('npx -y @pixmeter/mcp-server --extension-id abcdef');
   expect(p).toContain(`PIXMETER_MCP_TOKEN=${'T'.repeat(43)}`);
+});
+
+describe('pseudo-elements, cross-tab compare and the new commands', () => {
+  it('accepts pseudo names with one or two colons and rejects others', () => {
+    const v = (pseudo: unknown) =>
+      validateCall('get_computed_styles', {
+        tabId: 1,
+        elementIds: ['v-a'],
+        properties: ['color'],
+        pseudo,
+      });
+    expect(v('::after')).toMatchObject({ ok: true, payload: { pseudo: '::after' } });
+    expect(v(':before')).toMatchObject({ ok: true, payload: { pseudo: '::before' } });
+    expect(v('::hover')).toMatchObject({ ok: false });
+  });
+  it('compare_styles across tabs needs a property list', () => {
+    const base = { tabId: 1, elementId: 'v-a', otherElementId: 'v-b', otherTabId: 2 };
+    expect(validateCall('compare_styles', base)).toMatchObject({ ok: false });
+    expect(validateCall('compare_styles', { ...base, properties: ['color'] })).toMatchObject({
+      ok: true,
+      payload: { otherTabId: 2 },
+    });
+  });
+  it('defaults find_by_text to visible elements and get_element_at_point to compact', () => {
+    expect(validateCall('find_by_text', { tabId: 1, text: 'x' })).toMatchObject({
+      payload: { visibleOnly: true },
+    });
+    expect(validateCall('get_element_at_point', { tabId: 1, x: 1, y: 2 })).toMatchObject({
+      payload: { verbose: false },
+    });
+    expect(validateCall('measure_children', { tabId: 1, elementId: 'v-a' })).toMatchObject({
+      ok: true,
+    });
+    expect(validateCall('close_capture', { tabId: 1 })).toMatchObject({ ok: true });
+  });
 });

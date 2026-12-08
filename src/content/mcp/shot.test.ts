@@ -40,7 +40,7 @@ it('compare_screenshot needs a capture that exists', async () => {
 it('refuses to capture while the user has a capture open', async () => {
   state.capturing = true;
   const r = await call('get_screenshot', { scale: 2 });
-  expect(r).toMatchObject({ ok: false, error: expect.stringContaining('capture is open') });
+  expect(r).toMatchObject({ ok: false, error: expect.stringContaining('close_capture') });
   expect(state.capturing).toBe(true); // not ours to clear
 });
 
@@ -51,4 +51,11 @@ it('an element id in responsive mode asks for a rect instead', async () => {
   // the screenshot runs in the top page, which cannot see elements inside the frames
   expect(r).toMatchObject({ ok: false, error: expect.stringContaining('pass rect') });
   state.responsiveOn = false;
+});
+
+it('close_capture closes the user capture editor so a shot can run', async () => {
+  state.capturing = true;
+  expect(await call('close_capture', {})).toEqual({ ok: true, data: { closed: true } });
+  expect(state.capturing).toBe(false);
+  expect(await call('close_capture', {})).toEqual({ ok: true, data: { closed: false } });
 });

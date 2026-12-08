@@ -21,7 +21,14 @@ import { hideUi } from '../core/session';
 import { state } from '../core/state.svelte';
 import { fullPageCanvas } from '../tools/capture/fullpage';
 import { innerScroller, stitchElement, stitchInner } from '../tools/capture/element';
-import { frames, grabVisible, loadImg, withHiddenUi, withUiMode } from '../tools/capture/session';
+import {
+  closeCapture,
+  frames,
+  grabVisible,
+  loadImg,
+  withHiddenUi,
+  withUiMode,
+} from '../tools/capture/session';
 import { setAnnotationsHidden } from './annotate';
 import { elementOf, fail, type Commands } from './command';
 
@@ -106,18 +113,46 @@ function encode(canvas: HTMLCanvasElement): Encoded {
 
 // ---------------------------------------------------------------- capturing
 
-/** One capture at a time, and none while the user's own capture is open. */
+/** A shot of ours still running after this long is stuck (the call already timed out). */
+export const SHOT_STUCK_MS = 45_000;
+/** When our own shot started (null: none running). A user's capture sets state.capturing alone. */
+let agentShotSince: number | null = null;
+
+/**
+ * One capture at a time. A shot of ours that outlived its call is dropped, so one hang cannot block
+ * every later screenshot; the user's own capture editor is closed only when asked (close_capture).
+ */
 async function capturing<T>(annotations: boolean, fn: () => Promise<T>): Promise<T> {
-  if (state.capturing) return fail('A Pixmeter capture is open on this tab; close it first.');
+  if (agentShotSince !== null && Date.now() - agentShotSince > SHOT_STUCK_MS) release();
+  if (state.capturing)
+    return fail(
+      agentShotSince !== null
+        ? 'Another screenshot is still being taken on this tab; wait a moment and retry.'
+        : "The user's Pixmeter capture editor is open on this tab. Ask the user to close it (Esc), or call close_capture to close it, then retry.",
+    );
   state.capturing = true;
+  const mine = Date.now();
+  agentShotSince = mine;
   setAnnotationsHidden(!annotations);
   try {
     return await withUiMode('dock', fn); // the inspect state stays in the shot; only the dock hides
   } finally {
-    setAnnotationsHidden(false);
-    state.capturing = false;
-    hideUi(null);
+    if (agentShotSince === mine) release();
   }
+}
+
+function release(): void {
+  agentShotSince = null;
+  setAnnotationsHidden(false);
+  state.capturing = false;
+  hideUi(null);
+}
+
+/** Close the user's capture editor so the agent can take its shot. */
+export function closeUserCapture(): boolean {
+  if (!state.capturing || agentShotSince !== null) return false;
+  closeCapture();
+  return true;
 }
 
 /** The visible tab as an image, with our UI hidden. k = image px per CSS px. */
@@ -349,6 +384,7 @@ export const shotCommands: Commands = {
       setAnnotationsHidden(false);
     }
   },
+  close_capture: () => ({ closed: closeUserCapture() }),
   get_full_page_screenshot: () => capturing(false, async () => finish(await shootFullPage())),
   compare_screenshot: compare,
 };

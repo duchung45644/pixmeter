@@ -7,7 +7,14 @@ import {
   type ContentApi,
   type Handlers,
 } from '../../lib/ext/messaging';
-import { ensureElementId, ID_ATTR, resolveElementById } from '../../lib/dom/selector';
+import {
+  ensureElementId,
+  ID_ATTR,
+  refind,
+  resolveElementById,
+  traceOf,
+  type ElementTrace,
+} from '../../lib/dom/selector';
 import { alertDialog } from '../core/dialog';
 import { runShortcut } from '../core/keys';
 import { onStop, sessionSignal } from '../core/session';
@@ -35,12 +42,43 @@ import { enableCrossOriginStyles, getMatchedRules, clearFetched } from './rules'
 export const bridge = $state({ panelOpen: false, panelApi: true });
 
 /** id → element; ids stay on the page after quit, as in legacy (decision #5). */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never rendered
 const ids = new Map<string, WeakRef<Element>>();
 /** Shared with the edit engine so both resolve the same ids. */
 export const elementIdMap = () => ids;
 const attr = () => ID_ATTR(browser.runtime.id);
-export const elementId = (el: Element) => ensureElementId(el, attr(), ids);
-export const elementById = (id: string) => resolveElementById(id, attr(), ids);
+/** Where each handed-out id sat, so a re-rendered page can give the id to the new element. */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never rendered
+const traces = new Map<string, ElementTrace>();
+const MAX_TRACES = 5000;
+
+export const elementId = (el: Element) => {
+  const id = ensureElementId(el, attr(), ids);
+  if (!traces.has(id)) {
+    if (traces.size >= MAX_TRACES) traces.delete(traces.keys().next().value!);
+    try {
+      traces.set(id, traceOf(el));
+    } catch {
+      // detached or odd node: no trace, the id simply cannot be re-found
+    }
+  }
+  return id;
+};
+
+/**
+ * The element for an id. When the page re-rendered it (HMR, a list re-keyed), the element now in
+ * the same place with the same tag and text takes the id over.
+ */
+export const elementById = (id: string) => {
+  const el = resolveElementById(id, attr(), ids);
+  if (el) return el;
+  const t = traces.get(id);
+  const again = t && refind(t);
+  if (!again || again.hasAttribute(attr())) return null; // never steal another id's element
+  again.setAttribute(attr(), id);
+  ids.set(id, new WeakRef(again));
+  return again;
+};
 
 let pending: Element | null = null;
 

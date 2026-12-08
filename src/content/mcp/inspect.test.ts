@@ -113,9 +113,14 @@ it('compare_styles lists only the differences', async () => {
 it('get_element_at_point returns the top element and the stack, or an error', async () => {
   const a = add('');
   document.elementsFromPoint = () => [a, document.body, document.documentElement];
-  const d = await ok('get_element_at_point', { x: 5, y: 5, limit: 20 });
+  const d = await ok('get_element_at_point', { x: 5, y: 5, limit: 20, verbose: true });
   expect(d.element.id).toBe(elementId(a));
   expect(d.stack).toHaveLength(3);
+  // compact by default: a short selector, the stack below the top element
+  a.className = 'one two three four';
+  const c = await ok('get_element_at_point', { x: 5, y: 5, limit: 20, verbose: false });
+  expect(c.element).toMatchObject({ id: elementId(a), selector: 'div.one.two…' });
+  expect(c.stack).toHaveLength(2);
   document.elementsFromPoint = () => [];
   const r = await runMcp('get_element_at_point', { tabId: 1, x: 5, y: 5, limit: 20 });
   expect(r.ok).toBe(false);
@@ -167,4 +172,35 @@ it('fitZoom shrinks wide sets to fit, never above 1 or below 0.25', () => {
   expect(fitZoom([375, 768, 1280], 1920)).toBeCloseTo(0.75, 1);
   expect(fitZoom([375], 1920)).toBe(1);
   expect(fitZoom([3840, 3840], 800)).toBe(0.25);
+});
+
+it('measure_children gives the parent layout and each child with its gap', async () => {
+  const p = add('display:flex;padding:8px;column-gap:4px');
+  const a = p.appendChild(document.createElement('span'));
+  a.textContent = 'A';
+  const b = p.appendChild(document.createElement('span'));
+  b.textContent = 'B';
+  const gone = p.appendChild(document.createElement('span'));
+  gone.style.display = 'none';
+  place(p, rect(0, 0, 100, 40));
+  place(a, rect(8, 8, 20, 24));
+  place(b, rect(32, 8, 30, 24));
+  const d = await ok('measure_children', { elementId: elementId(p), limit: 50 });
+  expect(d.parent).toMatchObject({ display: 'flex', padding: { top: 8, left: 8 } });
+  expect(d.count).toBe(2);
+  expect(d.hidden).toBe(1);
+  expect(d.children[0]).toMatchObject({ offset: { x: 0, y: 0 }, gapBefore: null, text: 'A' });
+  expect(d.children[1]).toMatchObject({ offset: { x: 24, y: 0 }, gapBefore: { x: 4 } });
+  expect(d.children[0].styles).toHaveProperty('font-size');
+});
+
+it('get_computed_styles reads a pseudo-element and says when it is not drawn', async () => {
+  const a = add('');
+  const d = await ok('get_computed_styles', {
+    elementIds: [elementId(a)],
+    properties: ['content'],
+    pseudo: '::after',
+  });
+  expect(d.pseudo).toBe('::after');
+  expect(d.elements[0]).toMatchObject({ pseudoMissing: true });
 });

@@ -7,6 +7,7 @@ import { buildPayload } from '../edit/payload';
 import { editor, ruleTracker, stateForcer } from '../edit/mode.svelte';
 import { elementId, sendElement } from '../sidepanel/bridge.svelte';
 import { selectElement } from '../tools/inspector';
+import { fetchCrossOrigin, rootOf, rulesOf } from '../sidepanel/rules';
 import { buildElementSummary, buildOutlineTree, queryBySelector } from './ai-data';
 import { elementOf, fail, type Commands } from './command';
 
@@ -88,9 +89,20 @@ export const elementCommands: Commands = {
     const r = queryBySelector(selector, elementId, { root, limit });
     return 'error' in r ? fail(r.error!) : r;
   },
-  get_element_matched_rules({ elementId: id }) {
+  async get_element_matched_rules({ elementId: id }) {
     const el = elementOf(id, `Element ${id} not found.`);
-    return { id, ...matchedRulesFor(el) };
+    // sheets from another origin (a CDN) cannot be read in the page: fetch readable copies first
+    const blocked = [...rulesOf(rootOf(el)).blocked];
+    if (blocked.length) await fetchCrossOrigin(blocked).catch(() => false);
+    const missing = [...rulesOf(rootOf(el)).blocked];
+    return {
+      id,
+      ...matchedRulesFor(elementOf(id)),
+      ...(missing.length && {
+        unreadableStylesheets: missing.slice(0, 10),
+        note: 'Some stylesheets could not be read (fetching them failed or is not allowed), so rules from them are missing. get_computed_styles still gives the final values.',
+      }),
+    };
   },
   get_my_edits: () => ({
     ruleChanges: ruleTracker().flattened(),

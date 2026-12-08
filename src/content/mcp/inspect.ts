@@ -5,7 +5,7 @@
  */
 import { isOwnHost, queryAllDeep, SKIP_TAGS } from '../../lib/dom/dom';
 import { displaySelector } from '../../lib/dom/selector';
-import { LIMITS } from '../../lib/mcp/protocol';
+import { LIMITS, type PseudoElement } from '../../lib/mcp/protocol';
 import { isOwn } from '../core/events';
 import { elementId } from '../sidepanel/bridge.svelte';
 import { buildElementSummary, ownText } from './ai-data';
@@ -17,6 +17,20 @@ const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t)
 const rectOf = (el: Element) => {
   const r = el.getBoundingClientRect();
   return { x: r2(r.x), y: r2(r.y), width: r2(r.width), height: r2(r.height) };
+};
+/** id, tag and a short selector: at most 2 classes, cut to 60 chars. */
+const short = (el: Element) => {
+  const cls =
+    typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean) : [];
+  const sel =
+    el.localName +
+    (el.id ? `#${el.id}` : '') +
+    cls
+      .slice(0, 2)
+      .map((c) => `.${c}`)
+      .join('') +
+    (cls.length > 2 ? '…' : '');
+  return { id: elementId(el), tag: el.localName, selector: cut(sel, 60) };
 };
 const brief = (el: Element) => ({
   id: elementId(el),
@@ -36,10 +50,35 @@ function lookup(id: string): { el: Element } | { error: string } {
   }
 }
 
-export function computedStyles(el: Element, properties: readonly string[]): Record<string, string> {
-  const s = getComputedStyle(el);
+export function computedStyles(
+  el: Element,
+  properties: readonly string[],
+  pseudo?: PseudoElement,
+): Record<string, string> {
+  const s = getComputedStyle(el, pseudo ?? null);
   return Object.fromEntries(properties.map((p) => [p, s.getPropertyValue(p).trim()]));
 }
+
+/** ::before / ::after are only drawn when `content` is set; other pseudo-elements always apply. */
+export function pseudoExists(el: Element, pseudo: PseudoElement): boolean {
+  if (pseudo !== '::before' && pseudo !== '::after') return true;
+  const c = getComputedStyle(el, pseudo).content;
+  return !!c && c !== 'none' && c !== 'normal';
+}
+
+const PSEUDO_MISSING =
+  'This element has no such pseudo-element (content is none), so the values are the defaults.';
+
+/** Styles measure_children reports per child unless the agent lists its own. */
+export const DEFAULT_CHILD_PROPS = [
+  'display',
+  'color',
+  'background-color',
+  'font-size',
+  'font-weight',
+  'line-height',
+  'border-radius',
+];
 
 // ---------------------------------------------------------------- alignment
 
@@ -135,13 +174,19 @@ export function overflowKinds(el: Element): Overflow[] {
 // ---------------------------------------------------------------- commands
 
 export const inspectCommands: Commands = {
-  get_computed_styles({ elementIds, properties }) {
+  get_computed_styles({ elementIds, properties, pseudo }) {
     return {
       properties,
+      ...(pseudo && { pseudo }),
       elements: elementIds.map((id) => {
         const f = lookup(id);
         if ('error' in f) return { id, error: f.error };
-        return { ...brief(f.el), styles: computedStyles(f.el, properties) };
+        const missing = pseudo && !pseudoExists(f.el, pseudo);
+        return {
+          ...brief(f.el),
+          styles: computedStyles(f.el, properties, pseudo),
+          ...(missing && { pseudoMissing: true, note: PSEUDO_MISSING }),
+        };
       }),
     };
   },
@@ -163,11 +208,12 @@ export const inspectCommands: Commands = {
     };
   },
 
-  compare_styles({ elementId: a, otherElementId: b, properties, ignore }) {
+  compare_styles({ elementId: a, otherElementId: b, properties, ignore, pseudo, otherPseudo }) {
     const ea = elementOf(a);
     const eb = elementOf(b);
-    const sa = getComputedStyle(ea);
-    const sb = getComputedStyle(eb);
+    const pb = otherPseudo ?? pseudo;
+    const sa = getComputedStyle(ea, pseudo ?? null);
+    const sb = getComputedStyle(eb, pb ?? null);
     const names = properties ?? Array.from(sa, (n) => n).filter((n) => !ignore?.includes(n));
     const differences: { property: string; a: string; b: string }[] = [];
     let truncated = false;
@@ -182,8 +228,8 @@ export const inspectCommands: Commands = {
       differences.push({ property, a: va, b: vb });
     }
     return {
-      a: brief(ea),
-      b: brief(eb),
+      a: { ...brief(ea), ...(pseudo && { pseudo, exists: pseudoExists(ea, pseudo) }) },
+      b: { ...brief(eb), ...(pb && { pseudo: pb, exists: pseudoExists(eb, pb) }) },
       compared: names.length,
       identical: !differences.length,
       differences,
@@ -194,7 +240,7 @@ export const inspectCommands: Commands = {
     };
   },
 
-  get_element_at_point({ x, y, limit }) {
+  get_element_at_point({ x, y, limit, verbose }) {
     const stack = document.elementsFromPoint(x, y).filter((n) => !isOwn(n));
     const top =
       stack.find((n) => n !== document.body && n !== document.documentElement) ?? stack[0];
@@ -202,11 +248,96 @@ export const inspectCommands: Commands = {
       return fail(
         `Nothing at (${x}, ${y}). The point must be inside the viewport (${innerWidth}×${innerHeight}).`,
       );
+    if (verbose)
+      return {
+        point: { x, y },
+        element: buildElementSummary(top, elementId),
+        stack: stack.slice(0, limit).map((n) => ({ ...brief(n), rect: rectOf(n) })),
+        total: stack.length,
+      };
+    // compact by default: long class lists (atomic CSS) fill the agent's context fast
+    const s = getComputedStyle(top);
     return {
       point: { x, y },
-      element: buildElementSummary(top, elementId),
-      stack: stack.slice(0, limit).map((n) => ({ ...brief(n), rect: rectOf(n) })),
+      element: {
+        ...short(top),
+        rect: rectOf(top),
+        text: cut(ownText(top), 80),
+        styles: {
+          color: s.color,
+          backgroundColor: s.backgroundColor,
+          fontSize: s.fontSize,
+          fontWeight: s.fontWeight,
+          lineHeight: s.lineHeight,
+        },
+      },
+      stack: stack.slice(1, Math.min(limit, 6)).map(short),
       total: stack.length,
+      note: 'Compact result. Pass verbose: true for full details of every element, or call get_element_details on an id.',
+    };
+  },
+
+  measure_children({ elementId: id, properties, limit }) {
+    const parent = elementOf(id);
+    const ps = getComputedStyle(parent);
+    const pr = parent.getBoundingClientRect();
+    const px = (v: string) => r2(parseFloat(v) || 0);
+    const sides = (k: 'padding' | 'margin' | 'border', s: CSSStyleDeclaration) => {
+      const at = (side: string) =>
+        px(s.getPropertyValue(k === 'border' ? `border-${side}-width` : `${k}-${side}`));
+      return { top: at('top'), right: at('right'), bottom: at('bottom'), left: at('left') };
+    };
+    const props = properties ?? DEFAULT_CHILD_PROPS;
+    const all = [...parent.children].filter((c) => !isOwn(c) && !SKIP_TAGS.includes(c.tagName));
+    const shown = all.filter((c) => getComputedStyle(c).display !== 'none');
+    const padding = sides('padding', ps);
+    const border = sides('border', ps);
+    const contentLeft = pr.left + border.left + padding.left;
+    const contentTop = pr.top + border.top + padding.top;
+    let prev: DOMRect | null = null;
+    const children = shown.slice(0, limit).map((c) => {
+      const r = c.getBoundingClientRect();
+      const cs = getComputedStyle(c);
+      const gapBefore = prev
+        ? {
+            // the space between this child and the previous one, on each axis (negative: overlap)
+            x: r2(r.left - prev.right),
+            y: r2(r.top - prev.bottom),
+          }
+        : null;
+      prev = r;
+      return {
+        ...short(c),
+        rect: rectOf(c),
+        offset: { x: r2(r.left - contentLeft), y: r2(r.top - contentTop) },
+        gapBefore,
+        margin: sides('margin', cs),
+        padding: sides('padding', cs),
+        styles: Object.fromEntries(props.map((p) => [p, cs.getPropertyValue(p).trim()])),
+        ...(ownText(c) && { text: cut(ownText(c), 60) }),
+      };
+    });
+    return {
+      parent: {
+        ...short(parent),
+        rect: rectOf(parent),
+        display: ps.display,
+        ...(/flex|grid/.test(ps.display) && {
+          flexDirection: ps.flexDirection,
+          alignItems: ps.alignItems,
+          justifyContent: ps.justifyContent,
+          rowGap: ps.rowGap,
+          columnGap: ps.columnGap,
+          ...(ps.display.includes('grid') && { gridTemplateColumns: ps.gridTemplateColumns }),
+        }),
+        padding,
+        border,
+      },
+      unit: 'viewport CSS px; offset is from the parent content box',
+      count: shown.length,
+      children,
+      ...(all.length > shown.length && { hidden: all.length - shown.length }),
+      ...(shown.length > children.length && { truncated: shown.length - children.length }),
     };
   },
 

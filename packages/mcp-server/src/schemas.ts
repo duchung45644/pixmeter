@@ -10,6 +10,7 @@ import {
   LIMITS,
   MCP_STATES,
   MCP_TYPES,
+  PSEUDO_ELEMENTS,
   SCROLL_BLOCKS,
   TABLESS_TYPES,
   WAIT_STATES,
@@ -70,6 +71,11 @@ const ruleRef: Schema = {
   required: ['stylesheet', 'selector', 'wrappers', 'occ', 'scopeAddress'],
 };
 const selector = str(LIMITS.selector, 'CSS selector.', 1);
+const pseudoS = (description: string): Schema => ({
+  type: 'string',
+  enum: [...PSEUDO_ELEMENTS],
+  description,
+});
 const num = (description: string): Schema => ({ type: 'number', description });
 const point = (description: string): Schema => ({
   type: 'object',
@@ -192,7 +198,8 @@ const SPECS: Record<McpType, Spec> = {
     ['selector'],
   ],
   get_element_matched_rules: [
-    'CSS rules matching an element (≤ 60 by score), with ruleRef for editing, and its inline style.',
+    'CSS rules matching an element (≤ 60 by score), with ruleRef for editing, and its inline style. ' +
+      'Stylesheets from another origin (a CDN) are fetched so their rules are included; any still unreadable are listed. Rules for ::before / ::after carry pseudoElement.',
     EL,
     ['elementId'],
   ],
@@ -294,7 +301,8 @@ const SPECS: Record<McpType, Spec> = {
     'Screenshot of the visible tab as an image. Plain: the whole visible tab (longest side ≤ 2000 px). ' +
       'With elementId or rect: just that element or area, optionally with padding (CSS px around it) and scale (zoom 2×, 4×); ' +
       'annotations: true keeps the draw_annotations overlay in the shot. The result has a captureId for compare_screenshot. ' +
-      'Images are PNG, or JPEG / shrunk when a PNG would not fit the connection limit (the result says so).',
+      'Images are PNG, or JPEG / shrunk when a PNG would not fit the connection limit (the result says so). ' +
+      'The browser can only capture the tab on screen, so a background tab is brought to the front first.',
     shotProps,
   ],
   apply_styles: [
@@ -511,6 +519,12 @@ const SPECS: Record<McpType, Spec> = {
       caseSensitive: { type: 'boolean', default: false },
       limit,
       rootId: elementIdS('Search inside this element (optional).'),
+      visibleOnly: {
+        type: 'boolean',
+        default: true,
+        description:
+          'Leave out hidden elements and ones smaller than 2×2 px (screen-reader copies).',
+      },
       viewportId,
     },
     ['text'],
@@ -543,7 +557,8 @@ const SPECS: Record<McpType, Spec> = {
   ],
   get_computed_styles: [
     'Computed CSS values of chosen properties for many elements in one call (up to 50 elements, 50 properties), e.g. font-size, line-height, color, gap. ' +
-      'Prefer this to get_element_details when you only need some properties. A missing element gives an error entry, not a failed call.',
+      'Prefer this to get_element_details when you only need some properties. A missing element gives an error entry, not a failed call. ' +
+      'pseudo reads a pseudo-element instead (e.g. "::after" for an underline drawn in CSS); pseudoMissing says it is not drawn.',
     {
       elementIds: {
         type: 'array',
@@ -559,6 +574,7 @@ const SPECS: Record<McpType, Spec> = {
         items: str(100, 'CSS property, e.g. "font-size" or "--brand".', 1),
         description: 'Properties to read.',
       },
+      pseudo: pseudoS('Read this pseudo-element of each element instead of the element.'),
       viewportId,
     },
     ['elementIds', 'properties'],
@@ -587,7 +603,8 @@ const SPECS: Record<McpType, Spec> = {
   ],
   compare_styles: [
     'Compare the computed CSS of two elements and return only what differs (property, value of each). Pass properties to compare just those, or ignore to skip some; ' +
-      'with neither, every property is compared, and size and position differ whenever the boxes differ.',
+      'with neither, every property is compared, and size and position differ whenever the boxes differ. ' +
+      'otherTabId compares with an element in another tab (e.g. a reference site against your page; needs properties). pseudo / otherPseudo compare pseudo-elements.',
     {
       ...EL,
       otherElementId: elementIdS('The element to compare with.'),
@@ -605,15 +622,22 @@ const SPECS: Record<McpType, Spec> = {
         items: str(100, 'CSS property.', 1),
         description: 'Compare everything except these (not with properties).',
       },
+      pseudo: pseudoS(
+        'Compare this pseudo-element of the elements (both, unless otherPseudo is set).',
+      ),
+      otherPseudo: pseudoS('Pseudo-element of the other element, when it differs from pseudo.'),
+      otherTabId: int('The other element is in this tab (its id comes from that tab).'),
     },
     ['elementId', 'otherElementId'],
   ],
   get_element_at_point: [
-    'The element at a point of the viewport (CSS px, like a mockup coordinate): the topmost element with its details, and the stack of elements under that point, top first.',
+    'The element at a point of the viewport (CSS px, like a mockup coordinate): the topmost element (id, short selector, rect, text, main styles) and the next few elements under it. ' +
+      'verbose: true gives full details and the whole stack (long on pages with atomic CSS).',
     {
       x: { type: 'number', description: 'Viewport x in CSS px.' },
       y: { type: 'number', description: 'Viewport y in CSS px.' },
       limit: { ...limit, maximum: 20, default: 20 },
+      verbose: { type: 'boolean', default: false, description: 'Full details of every element.' },
       viewportId,
     },
     ['x', 'y'],
@@ -673,6 +697,26 @@ const SPECS: Record<McpType, Spec> = {
         default: LIMITS.dragStepsDefault,
         description: 'Pointer moves between press and release.',
       },
+    },
+    ['elementId'],
+  ],
+  close_capture: [
+    "Close the user's Pixmeter capture editor on the tab, when a screenshot says it is open. Returns closed: false when none was open.",
+  ],
+  measure_children: [
+    'Measure an element and its direct children in one call: the parent layout (display, flex / grid direction, gaps, padding, border) and, per child, its rect, offset from the parent content box, ' +
+      'the space to the previous child, margin, padding, text and chosen styles (default: display, color, background-color, font-size, font-weight, line-height, border-radius).',
+    {
+      ...EL,
+      properties: {
+        type: 'array',
+        minItems: 1,
+        maxItems: LIMITS.cssProps,
+        items: str(100, 'CSS property.', 1),
+        description: 'Styles to read per child instead of the default set.',
+      },
+      limit,
+      viewportId,
     },
     ['elementId'],
   ],

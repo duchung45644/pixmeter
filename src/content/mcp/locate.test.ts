@@ -173,3 +173,27 @@ it('wait_for detached and an invalid selector', async () => {
   });
   expect(r).toMatchObject({ ok: false });
 });
+
+it('find_by_text leaves out hidden and tiny copies unless asked', async () => {
+  html('<button>Summary</button><span class="sr">Summary</span>');
+  const [shown, tiny] = [...document.body.children];
+  sized(shown!);
+  tiny!.getBoundingClientRect = () => ({ width: 1, height: 1 }) as DOMRect;
+  const d = await ok('find_by_text', {
+    text: 'Summary',
+    exact: true,
+    caseSensitive: false,
+    limit: 50,
+    visibleOnly: true,
+  });
+  expect(d.matches.map((m: Json) => m.tag)).toEqual(['button']);
+  expect(d.hiddenSkipped).toBe(1);
+  const all = await ok('find_by_text', {
+    text: 'Summary',
+    exact: true,
+    caseSensitive: false,
+    limit: 50,
+    visibleOnly: false,
+  });
+  expect(all.count).toBe(2);
+});

@@ -14,8 +14,20 @@ import { cap } from './state.svelte';
 let ui: { host: HTMLElement; shadow: ShadowRoot; remove(): void } | null = null;
 let viewKey: ((e: KeyboardEvent) => boolean) | null = null;
 
+/**
+ * Two animation frames, or 100 ms when the tab is hidden: a background tab runs no animation
+ * frames at all, so waiting on them alone would never end.
+ */
 export const frames = (): Promise<void> =>
-  new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+  new Promise((r) => {
+    const t = setTimeout(r, 100);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        clearTimeout(t);
+        r();
+      }),
+    );
+  });
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 /** After hiding our UI: two frames is not enough, captureVisibleTab still returned a frame with the
  * dock in it (80ms failed, 150ms passed in Chromium), so wait a little longer before grabbing. */

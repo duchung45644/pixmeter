@@ -79,7 +79,7 @@ Server → extension
 
 ## Commands
 
-`MCP_TYPES` lists the 74 command names (the 47 legacy ones, 5 agent-control ones, measure_distance and check_contrast, then 11 for annotating, comparing and measuring, then 7 for inspecting, `open_tab` and `drag_element`); `validateCall(command, payload)` is the schema. Every
+`MCP_TYPES` lists the 76 command names (the 47 legacy ones, 5 agent-control ones, measure_distance and check_contrast, then 11 for annotating, comparing and measuring, then 7 for inspecting, `open_tab`, `drag_element`, `close_capture` and `measure_children`); `validateCall(command, payload)` is the schema. Every
 command except `list_tabs` and `fetch_stylesheet` needs `tabId` (an integer from `list_tabs`);
 without it the error is "`<command>` requires a numeric tabId.". Unknown fields are dropped.
 An unknown command gives "Unknown action. Update the Pixmeter extension to the latest version.".
@@ -145,17 +145,19 @@ Common fields:
 | `measure_spacing` | `elementId`, `limit?`, `viewportId?` | `{container, layout, children, gaps[{from,to,relation,gap,direction}], distinctGaps[{value,count}], insets, truncated}`; out-of-flow children are skipped |
 | `measure_point_to_point` | `from`, `to` (`{x,y}`) | `{dx, dy, distance, angle, page{from,to}}`; runs in the top page |
 | `check_spacing_scale` | `elementId?`, `base?` (default 4) or `values?` (≤ 50), `tolerance?` (default 0.05), `limit?`, `viewportId?` | off-scale margin / padding / gap grouped by value: `{offenders[{value,count,nearest,properties,examples}], offScaleValues, checkedElements}` |
-| `find_by_text` | `text`, `exact?`, `caseSensitive?`, `limit?`, `rootId?`, `viewportId?` | own text, `alt`, `aria-label`, `title`, `placeholder`, button `value`; falls back to the innermost element whose whole text matches |
+| `find_by_text` | `text`, `exact?`, `caseSensitive?`, `limit?`, `rootId?`, `visibleOnly?` (default true: hidden and < 2×2 px left out, counted in `hiddenSkipped`), `viewportId?` | own text, `alt`, `aria-label`, `title`, `placeholder`, button `value`; falls back to the innermost element whose whole text matches |
 | `scroll_into_view` | `elementId`, `block?` (`start`/`center`/`end`/`nearest`, default center) | `{scrollX, scrollY, rect, inViewport}` |
 | `wait_for` | `selector?`, `state?` (`attached`/`visible`/`hidden`/`detached`, default visible), `stable?` (default true without a selector), `timeoutMs?` (≤ 20 000, default 5000), `quietMs?` (default 300), `viewportId?` | `{found, waitedMs, …}`; a timeout is `{found: false, timedOut: true}`, not an error. 40 s command timeout |
-| `get_computed_styles` | `elementIds` (≤ 50), `properties` (≤ 50 names), `viewportId?` | `{properties, elements: [{id, tag, selector, styles}]}`; a gone id gives `{id, error}` |
+| `get_computed_styles` | `elementIds` (≤ 50), `properties` (≤ 50 names), `pseudo?` (`::before`, `::after`, `::marker`, `::placeholder`, `::first-line`, `::first-letter`, `::selection`), `viewportId?` | `{properties, pseudo?, elements: [{id, tag, selector, styles, pseudoMissing?}]}`; a gone id gives `{id, error}` |
 | `measure_alignment` | `elementIds` (2–50), `tolerance?` (px, default 0.5), `viewportId?` | `{items, edges: {left, centerX, right, top, centerY, bottom: {aligned, spread, at, offsets}}, alignedOn, sameWidth, sameHeight}` |
-| `compare_styles` | `elementId`, `otherElementId`, `properties?` or `ignore?`, `viewportId?` | `{identical, differences: [{property, a, b}], compared}` |
-| `get_element_at_point` | `x`, `y` (viewport CSS px), `limit?` (≤ 20), `viewportId?` | `{element, stack, total}` |
+| `compare_styles` | `elementId`, `otherElementId`, `properties?` or `ignore?`, `pseudo?`, `otherPseudo?`, `otherTabId?` (needs `properties`; the background reads both tabs and diffs), `viewportId?` | `{identical, differences: [{property, a, b}], compared}` |
+| `get_element_at_point` | `x`, `y` (viewport CSS px), `limit?` (≤ 20), `verbose?` (default false), `viewportId?` | compact: `{element: {id, tag, selector (≤ 2 classes), rect, text, styles}, stack (≤ 5 short entries), total}`; verbose: full summary and stack |
 | `check_text_overflow` | `elementId?`, `limit?`, `viewportId?` | `{scanned, issues: [{id, kinds, hiddenPx, client, scroll, text}]}`; kinds: `clipped-x`, `clipped-y`, `ellipsis`, `line-clamp`, `spills-x` |
 | `hover_element` | `elementId`, `hover?` (default true), `viewportId?` | `{success, hover, target}`; sends mouseover/mouseenter/mousemove and forces `:hover` CSS |
 | `screenshot_at_breakpoints` | `widths?` (1–6, default 375/768/1280), `height?` (300–3000, default 800) | one image with a frame per width, plus the viewports; stays in responsive mode. 40 s command timeout |
 | `open_tab` | `url` (http or https) | `{success, tabId, url, title}`; opens an active tab and turns Pixmeter on there. Needs the user's "Let the agent turn Pixmeter on". No `tabId` in the payload. 40 s command timeout |
+| `close_capture` | — | `{closed}`: closes the user's capture editor, which blocks screenshots |
+| `measure_children` | `elementId`, `properties?` (default display, color, background-color, font-size, font-weight, line-height, border-radius), `limit?`, `viewportId?` | `{parent: {rect, display, flex/grid fields, padding, border}, children: [{id, rect, offset, gapBefore, margin, padding, styles, text?}], count, hidden?, truncated?}` |
 | `drag_element` | `elementId`, one of `toElementId` or `to: {x, y}`, `steps?` (1–100, default 10), `viewportId?` | `{success, mode: 'html5' \| 'pointer', from, to, dropAccepted?, endedOn}`; events are not trusted |
 | `check_contrast` | `elementId` | `{foreground, background, ratio, level: AAA\|AA\|fail, largeText, required, suggestedForeground?}`; `background: null` over an image |
 

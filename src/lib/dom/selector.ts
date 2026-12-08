@@ -45,6 +45,80 @@ export function resolveElementById(
   return found;
 }
 
+// ---------------------------------------------------------------- re-finding after a re-render
+
+/** Where an element sat, to find its replacement after the page re-rendered (HMR, React keys). */
+export interface ElementTrace {
+  /** `#id` / `[data-testid]` anchor, then `tag:nth-of-type(n)` steps; null when not in a document. */
+  path: string | null;
+  tag: string;
+  /** Start of its text, when short enough to be a reliable check. */
+  text: string;
+}
+
+const STABLE_ID = /^[A-Za-z][\w-]*$/;
+const TEST_ATTRS = ['data-testid', 'data-test-id', 'data-test', 'data-qa'];
+const TRACE_TEXT_MAX = 60;
+
+const textOf = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+export function traceOf(el: Element): ElementTrace {
+  const steps: string[] = [];
+  let cur: Element | null = el;
+  while (cur && cur !== document.documentElement) {
+    if (
+      cur.id &&
+      STABLE_ID.test(cur.id) &&
+      cur.ownerDocument.querySelectorAll(`#${CSS.escape(cur.id)}`).length === 1
+    ) {
+      steps.unshift(`#${CSS.escape(cur.id)}`);
+      break;
+    }
+    const test = TEST_ATTRS.find((a) => cur!.hasAttribute(a));
+    if (test) {
+      const sel = `[${test}="${CSS.escape(cur.getAttribute(test)!)}"]`;
+      if (cur.ownerDocument.querySelectorAll(sel).length === 1) {
+        steps.unshift(sel);
+        break;
+      }
+    }
+    const parent: Element | null = cur.parentElement;
+    if (!parent) {
+      // inside a shadow root: the path cannot cross it
+      if (cur.getRootNode() !== cur.ownerDocument)
+        return { path: null, tag: el.localName, text: '' };
+      break;
+    }
+    const tag = cur.localName;
+    let n = 1;
+    for (let s = cur.previousElementSibling; s; s = s.previousElementSibling)
+      if (s.localName === tag) n++;
+    steps.unshift(`${CSS.escape(tag)}:nth-of-type(${n})`);
+    cur = parent;
+  }
+  if (cur === document.documentElement) steps.unshift(':root');
+  const text = textOf(el);
+  return {
+    path: steps.join(' > '),
+    tag: el.localName,
+    text: text.length <= TRACE_TEXT_MAX ? text : '',
+  };
+}
+
+/** The element now at `t`'s place, when it has the same tag (and the same short text). */
+export function refind(t: ElementTrace, root: ParentNode = document): Element | null {
+  if (!t.path) return null;
+  let el: Element | null;
+  try {
+    el = root.querySelector(t.path);
+  } catch {
+    return null;
+  }
+  if (!el || el.localName !== t.tag) return null;
+  if (t.text && textOf(el) !== t.text) return null;
+  return el;
+}
+
 const classes = (el: Element): string[] =>
   typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean) : [];
 

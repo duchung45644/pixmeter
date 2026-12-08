@@ -93,75 +93,77 @@ Chỉnh sửa của agent đi qua cùng đường với chỉnh sửa của bạ
 
 Máy chủ cung cấp mỗi lệnh một công cụ, cộng thêm `ping`. Mọi lệnh trừ `list_tabs` và `fetch_stylesheet` đều nhận `tabId` lấy từ `list_tabs`. Trong chế độ responsive, các lệnh về phần tử và chỉnh sửa nhận thêm `viewportId` (tuỳ chọn) để nhắm vào một khung.
 
-| Lệnh                        | Chức năng                                                                                |
-| --------------------------- | ---------------------------------------------------------------------------------------- |
-| `list_tabs`                 | Liệt kê các tab đang bật Pixmeter                                                        |
-| `focus_tab`                 | Đưa một tab Pixmeter lên trước                                                           |
-| `fetch_stylesheet`          | Tải một stylesheet công khai theo URL (cần quyền truy cập mọi trang)                     |
-| `get_page_info`             | URL, tiêu đề, ngôn ngữ, meta, H1, viewport, kích thước trang, vị trí cuộn và tỉ lệ pixel |
-| `get_selected_element`      | Tóm tắt phần tử bạn đang chọn                                                            |
-| `get_element_details`       | Chi tiết một phần tử                                                                     |
-| `get_elements_details`      | Chi tiết tối đa 50 phần tử                                                               |
-| `get_element_outline`       | Cây cấu trúc của một phần tử hoặc của trang                                              |
-| `query_selector`            | Tìm phần tử theo bộ chọn CSS                                                             |
-| `get_element_matched_rules` | Các rule CSS khớp với phần tử, kèm style nội tuyến                                       |
-| `get_breakpoints`           | Các breakpoint media query của trang                                                     |
-| `get_seo_issues`            | Các vấn đề SEO của trang                                                                 |
-| `get_meta_tags`             | Các thẻ meta của trang                                                                   |
-| `get_page_weight`           | Dung lượng tải về theo loại tài nguyên                                                   |
-| `get_css_custom_properties` | Các biến CSS của trang                                                                   |
-| `detect_technologies`       | Framework và thư viện nhận diện được                                                     |
-| `get_typography`            | Kiểu chữ của một phần tử                                                                 |
-| `get_colors`                | Màu của một phần tử                                                                      |
-| `get_assets`                | Ảnh và SVG trong một phần tử                                                             |
-| `get_layout`                | Bố cục flex hoặc grid của một phần tử                                                    |
-| `get_tailwind`              | Class Tailwind tương ứng với CSS của phần tử                                             |
-| `calculate_specificity`     | Độ ưu tiên (specificity) của một bộ chọn                                                 |
-| `force_element_state`       | Ép một pseudo-class (`:hover` … `:visited`) hoặc bỏ ép                                   |
-| `get_a11y_issues`           | Các vấn đề trợ năng (tương phản), đã gom nhóm                                            |
-| `enter_responsive_mode`     | Bật chế độ responsive                                                                    |
-| `exit_responsive_mode`      | Tắt chế độ responsive                                                                    |
-| `get_viewport`              | Khung nhìn hiện tại                                                                      |
-| `set_viewport`              | Đặt chiều rộng và chiều cao của một khung                                                |
-| `set_viewports`             | Thay toàn bộ các khung (1 đến 20)                                                        |
-| `add_viewport`              | Thêm một khung                                                                           |
-| `remove_viewport`           | Gỡ một khung                                                                             |
-| `set_zoom`                  | Đặt mức thu phóng responsive (0,25 đến 2)                                                |
-| `set_breakpoints_mode`      | Bật hoặc tắt chế độ khung theo breakpoint                                                |
-| `get_my_edits`              | Mọi chỉnh sửa trên trang (thay đổi rule và HTML)                                         |
-| `set_text_content`          | Thay chữ của một phần tử                                                                 |
-| `set_inner_html`            | Thay HTML bên trong một phần tử (đã được làm sạch)                                       |
-| `insert_html`               | Chèn HTML trước, sau hoặc bên trong một phần tử (đã được làm sạch)                       |
-| `select_element`            | Chọn một phần tử trong trình kiểm tra                                                    |
-| `get_screenshot`            | Ảnh chụp tab, một phần tử hoặc một vùng, có lề, phóng 2×/4× và lớp phủ tuỳ chọn          |
-| `apply_styles`              | Đặt CSS lên một rule khớp hoặc lên style nội tuyến của phần tử                           |
-| `add_rule`                  | Thêm một rule CSS                                                                        |
-| `set_rule_selector`         | Đổi bộ chọn của một rule                                                                 |
-| `revert_css_change`         | Hoàn nguyên một thay đổi CSS                                                             |
-| `revert_all_edits`          | Hoàn nguyên mọi chỉnh sửa và xoá các chỉnh sửa đã lưu của website                        |
-| `set_element_classes`       | Đặt class cho một phần tử                                                                |
-| `delete_element`            | Xoá một phần tử                                                                          |
-| `duplicate_element`         | Nhân bản một phần tử                                                                     |
-| `draw_annotations`          | Vẽ mũi tên đo, khung phần tử và nhãn lên một lớp phủ (không đổi trang)                   |
-| `clear_annotations`         | Xoá lớp phủ đó                                                                           |
-| `get_full_page_screenshot`  | Ảnh chụp cả trang, kể cả phần phải cuộn mới thấy                                         |
-| `compare_screenshot`        | So trang với một lần chụp trước hoặc ảnh mockup: phần trăm sai lệch và ảnh diff          |
-| `get_box_model`             | Margin, border, padding và content của một phần tử trong một lần gọi                     |
-| `measure_spacing`           | Mọi khoảng cách và lề giữa các phần tử con trong một lần gọi                             |
-| `measure_point_to_point`    | Khoảng cách giữa hai toạ độ tuỳ ý                                                        |
-| `check_spacing_scale`       | Liệt kê margin, padding, gap lệch khỏi thang khoảng cách của thiết kế                    |
-| `find_by_text`              | Tìm phần tử theo chữ, alt, aria-label hoặc placeholder                                   |
-| `scroll_into_view`          | Cuộn tới một phần tử                                                                     |
-| `wait_for`                  | Chờ một selector xuất hiện, hoặc chờ trang ổn định                                       |
-| `get_computed_styles`       | Các thuộc tính CSS chọn trước của nhiều element trong một lần gọi                        |
-| `measure_alignment`         | Các element có thẳng hàng không (cạnh, tâm) và lệch bao nhiêu px                         |
-| `compare_styles`            | Chỉ những CSS computed khác nhau giữa hai element                                        |
-| `get_element_at_point`      | Element (và các lớp chồng) tại một điểm của viewport                                     |
-| `check_text_overflow`       | Chữ bị cắt, bị rút gọn hoặc tràn ra khỏi khung                                           |
-| `hover_element`             | Hover một element: gửi sự kiện chuột và ép CSS `:hover`                                  |
-| `screenshot_at_breakpoints` | Một ảnh chụp trang ở nhiều độ rộng cạnh nhau                                             |
-| `open_tab`                  | Mở một trang trong tab mới và bật Pixmeter ở đó                                          |
-| `drag_element`              | Kéo một element tới element khác hoặc một điểm                                           |
+| Lệnh                        | Chức năng                                                                                 |
+| --------------------------- | ----------------------------------------------------------------------------------------- |
+| `list_tabs`                 | Liệt kê các tab đang bật Pixmeter                                                         |
+| `focus_tab`                 | Đưa một tab Pixmeter lên trước                                                            |
+| `fetch_stylesheet`          | Tải một stylesheet công khai theo URL (cần quyền truy cập mọi trang)                      |
+| `get_page_info`             | URL, tiêu đề, ngôn ngữ, meta, H1, viewport, kích thước trang, vị trí cuộn và tỉ lệ pixel  |
+| `get_selected_element`      | Tóm tắt phần tử bạn đang chọn                                                             |
+| `get_element_details`       | Chi tiết một phần tử                                                                      |
+| `get_elements_details`      | Chi tiết tối đa 50 phần tử                                                                |
+| `get_element_outline`       | Cây cấu trúc của một phần tử hoặc của trang                                               |
+| `query_selector`            | Tìm phần tử theo bộ chọn CSS                                                              |
+| `get_element_matched_rules` | Các rule CSS khớp với phần tử, kèm style nội tuyến                                        |
+| `get_breakpoints`           | Các breakpoint media query của trang                                                      |
+| `get_seo_issues`            | Các vấn đề SEO của trang                                                                  |
+| `get_meta_tags`             | Các thẻ meta của trang                                                                    |
+| `get_page_weight`           | Dung lượng tải về theo loại tài nguyên                                                    |
+| `get_css_custom_properties` | Các biến CSS của trang                                                                    |
+| `detect_technologies`       | Framework và thư viện nhận diện được                                                      |
+| `get_typography`            | Kiểu chữ của một phần tử                                                                  |
+| `get_colors`                | Màu của một phần tử                                                                       |
+| `get_assets`                | Ảnh và SVG trong một phần tử                                                              |
+| `get_layout`                | Bố cục flex hoặc grid của một phần tử                                                     |
+| `get_tailwind`              | Class Tailwind tương ứng với CSS của phần tử                                              |
+| `calculate_specificity`     | Độ ưu tiên (specificity) của một bộ chọn                                                  |
+| `force_element_state`       | Ép một pseudo-class (`:hover` … `:visited`) hoặc bỏ ép                                    |
+| `get_a11y_issues`           | Các vấn đề trợ năng (tương phản), đã gom nhóm                                             |
+| `enter_responsive_mode`     | Bật chế độ responsive                                                                     |
+| `exit_responsive_mode`      | Tắt chế độ responsive                                                                     |
+| `get_viewport`              | Khung nhìn hiện tại                                                                       |
+| `set_viewport`              | Đặt chiều rộng và chiều cao của một khung                                                 |
+| `set_viewports`             | Thay toàn bộ các khung (1 đến 20)                                                         |
+| `add_viewport`              | Thêm một khung                                                                            |
+| `remove_viewport`           | Gỡ một khung                                                                              |
+| `set_zoom`                  | Đặt mức thu phóng responsive (0,25 đến 2)                                                 |
+| `set_breakpoints_mode`      | Bật hoặc tắt chế độ khung theo breakpoint                                                 |
+| `get_my_edits`              | Mọi chỉnh sửa trên trang (thay đổi rule và HTML)                                          |
+| `set_text_content`          | Thay chữ của một phần tử                                                                  |
+| `set_inner_html`            | Thay HTML bên trong một phần tử (đã được làm sạch)                                        |
+| `insert_html`               | Chèn HTML trước, sau hoặc bên trong một phần tử (đã được làm sạch)                        |
+| `select_element`            | Chọn một phần tử trong trình kiểm tra                                                     |
+| `get_screenshot`            | Ảnh chụp tab, một phần tử hoặc một vùng, có lề, phóng 2×/4× và lớp phủ tuỳ chọn           |
+| `apply_styles`              | Đặt CSS lên một rule khớp hoặc lên style nội tuyến của phần tử                            |
+| `add_rule`                  | Thêm một rule CSS                                                                         |
+| `set_rule_selector`         | Đổi bộ chọn của một rule                                                                  |
+| `revert_css_change`         | Hoàn nguyên một thay đổi CSS                                                              |
+| `revert_all_edits`          | Hoàn nguyên mọi chỉnh sửa và xoá các chỉnh sửa đã lưu của website                         |
+| `set_element_classes`       | Đặt class cho một phần tử                                                                 |
+| `delete_element`            | Xoá một phần tử                                                                           |
+| `duplicate_element`         | Nhân bản một phần tử                                                                      |
+| `draw_annotations`          | Vẽ mũi tên đo, khung phần tử và nhãn lên một lớp phủ (không đổi trang)                    |
+| `clear_annotations`         | Xoá lớp phủ đó                                                                            |
+| `get_full_page_screenshot`  | Ảnh chụp cả trang, kể cả phần phải cuộn mới thấy                                          |
+| `compare_screenshot`        | So trang với một lần chụp trước hoặc ảnh mockup: phần trăm sai lệch và ảnh diff           |
+| `get_box_model`             | Margin, border, padding và content của một phần tử trong một lần gọi                      |
+| `measure_spacing`           | Mọi khoảng cách và lề giữa các phần tử con trong một lần gọi                              |
+| `measure_point_to_point`    | Khoảng cách giữa hai toạ độ tuỳ ý                                                         |
+| `check_spacing_scale`       | Liệt kê margin, padding, gap lệch khỏi thang khoảng cách của thiết kế                     |
+| `find_by_text`              | Tìm phần tử theo chữ, alt, aria-label hoặc placeholder                                    |
+| `scroll_into_view`          | Cuộn tới một phần tử                                                                      |
+| `wait_for`                  | Chờ một selector xuất hiện, hoặc chờ trang ổn định                                        |
+| `get_computed_styles`       | Các thuộc tính CSS chọn trước của nhiều element, hoặc của `::before` / `::after`          |
+| `measure_alignment`         | Các element có thẳng hàng không (cạnh, tâm) và lệch bao nhiêu px                          |
+| `compare_styles`            | Chỉ những CSS computed khác nhau giữa hai element, kể cả ở hai tab khác nhau              |
+| `get_element_at_point`      | Element (và các lớp chồng) tại một điểm của viewport                                      |
+| `check_text_overflow`       | Chữ bị cắt, bị rút gọn hoặc tràn ra khỏi khung                                            |
+| `hover_element`             | Hover một element: gửi sự kiện chuột và ép CSS `:hover`                                   |
+| `screenshot_at_breakpoints` | Một ảnh chụp trang ở nhiều độ rộng cạnh nhau                                              |
+| `open_tab`                  | Mở một trang trong tab mới và bật Pixmeter ở đó                                           |
+| `drag_element`              | Kéo một element tới element khác hoặc một điểm                                            |
+| `close_capture`             | Đóng trình chỉnh ảnh chụp của người dùng khi nó chặn việc chụp                            |
+| `measure_children`          | Bố cục của element và kích thước, khoảng cách, style của từng con trực tiếp trong một lần |
 
 Cấu trúc tham số đầy đủ của từng lệnh có trong `docs/mcp-protocol.md` của repository.
 

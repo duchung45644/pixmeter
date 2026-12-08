@@ -301,6 +301,8 @@ export const MCP_TYPES = [
   'screenshot_at_breakpoints',
   'open_tab',
   'drag_element',
+  'close_capture',
+  'measure_children',
 ] as const;
 export type McpType = (typeof MCP_TYPES)[number];
 export const isMcpType = (v: unknown): v is McpType =>
@@ -327,6 +329,13 @@ export const SLOW_TYPES: readonly McpType[] = [
   'wait_for',
   'screenshot_at_breakpoints',
   'open_tab',
+];
+/** Commands that grab the visible tab: the browser can only capture the tab on screen. */
+export const SHOT_TYPES: readonly McpType[] = [
+  'get_screenshot',
+  'get_full_page_screenshot',
+  'compare_screenshot',
+  'screenshot_at_breakpoints',
 ];
 export const SLOW_TIMEOUT_MS = 40_000;
 export const CALL_TIMEOUT_MS = 12_000;
@@ -595,6 +604,8 @@ export interface McpPayloads {
       caseSensitive: boolean;
       limit: number;
       rootId?: string;
+      /** Skip elements that are hidden or smaller than 2×2 px (default true). */
+      visibleOnly: boolean;
     };
   scroll_into_view: El & InFrame & { block: (typeof SCROLL_BLOCKS)[number] };
   wait_for: Tab &
@@ -605,16 +616,27 @@ export interface McpPayloads {
       timeoutMs: number;
       quietMs: number;
     };
-  get_computed_styles: Tab & InFrame & { elementIds: string[]; properties: string[] };
+  get_computed_styles: Tab &
+    InFrame & { elementIds: string[]; properties: string[]; pseudo?: PseudoElement };
   measure_alignment: Tab & InFrame & { elementIds: string[]; tolerance: number };
   compare_styles: El &
-    InFrame & { otherElementId: string; properties?: string[]; ignore?: string[] };
-  get_element_at_point: Tab & InFrame & { x: number; y: number; limit: number };
+    InFrame & {
+      otherElementId: string;
+      properties?: string[];
+      ignore?: string[];
+      pseudo?: PseudoElement;
+      otherPseudo?: PseudoElement;
+      /** The other element is in this tab (compare a page with a reference site). */
+      otherTabId?: number;
+    };
+  get_element_at_point: Tab & InFrame & { x: number; y: number; limit: number; verbose: boolean };
   check_text_overflow: Tab & InFrame & { elementId?: string; limit: number };
   hover_element: El & InFrame & { hover: boolean };
   screenshot_at_breakpoints: Tab & { widths: number[]; height: number };
   open_tab: { url: string };
   drag_element: El & InFrame & { toElementId?: string; to?: McpPoint; steps: number };
+  close_capture: Tab;
+  measure_children: El & InFrame & { properties?: string[]; limit: number };
 }
 /** Commands that run in a tab (all but the background ones). */
 export type McpPageType = Exclude<McpType, (typeof BACKGROUND_TYPES)[number]>;
@@ -832,6 +854,26 @@ function cssProps(t: string, v: unknown, k: string, optional = false): string[] 
     if (typeof n !== 'string' || !/^(--[\w-]+|-?[a-zA-Z][a-zA-Z-]*)$/.test(n) || n.length > 100)
       return bad(`${t} ${k} has an invalid CSS property name.`);
   return [...new Set((v as string[]).map((n) => (n.startsWith('--') ? n : n.toLowerCase())))];
+}
+
+/** Pseudo-elements whose computed style can be read. */
+export const PSEUDO_ELEMENTS = [
+  '::before',
+  '::after',
+  '::marker',
+  '::placeholder',
+  '::first-line',
+  '::first-letter',
+  '::selection',
+] as const;
+export type PseudoElement = (typeof PSEUDO_ELEMENTS)[number];
+
+function pseudoOf(t: string, v: unknown, k: string): PseudoElement | undefined {
+  if (v === undefined || v === null) return undefined;
+  const n = typeof v === 'string' ? (v.startsWith(':') ? v.replace(/^:+/, '::') : `::${v}`) : v;
+  if (!(PSEUDO_ELEMENTS as readonly unknown[]).includes(n))
+    return bad(`${t} ${k} must be one of ${PSEUDO_ELEMENTS.join(', ')}.`);
+  return n as PseudoElement;
 }
 
 function elementIdList(t: string, v: unknown, min: number): string[] {
@@ -1058,6 +1100,13 @@ const RULES: { [K in McpType]: (r: Reader, p: Record<string, unknown>, t: K) => 
   },
   clear_annotations: tab,
   get_full_page_screenshot: tab,
+  close_capture: tab,
+  measure_children: (r, p, t) =>
+    defined({
+      ...el(r),
+      properties: cssProps(t, p.properties, 'properties', true),
+      limit: r.limit(),
+    }),
   compare_screenshot(r, p, t) {
     const referenceCaptureId = r.optStr('referenceCaptureId', LIMITS.captureId);
     const referenceDataUrl = r.optStr('referenceDataUrl', LIMITS.referenceDataUrl);
@@ -1126,6 +1175,7 @@ const RULES: { [K in McpType]: (r: Reader, p: Record<string, unknown>, t: K) => 
       caseSensitive: r.optBool('caseSensitive') ?? false,
       limit: r.limit(),
       rootId: r.optEl('rootId'),
+      visibleOnly: r.optBool('visibleOnly') ?? true,
     }),
   scroll_into_view(r, p, t) {
     const block = p.block ?? 'center';
@@ -1159,6 +1209,7 @@ const RULES: { [K in McpType]: (r: Reader, p: Record<string, unknown>, t: K) => 
     ...frame(r),
     elementIds: elementIdList(t, p.elementIds, 1),
     properties: cssProps(t, p.properties, 'properties')!,
+    pseudo: pseudoOf(t, p.pseudo, 'pseudo'),
   }),
   measure_alignment(r, p, t) {
     const tolerance = r.optNum('tolerance') ?? 0.5;
@@ -1173,7 +1224,12 @@ const RULES: { [K in McpType]: (r: Reader, p: Record<string, unknown>, t: K) => 
       otherElementId,
       properties: cssProps(t, p.properties, 'properties', true),
       ignore: cssProps(t, p.ignore, 'ignore', true),
+      pseudo: pseudoOf(t, p.pseudo, 'pseudo'),
+      otherPseudo: pseudoOf(t, p.otherPseudo, 'otherPseudo'),
+      otherTabId: p.otherTabId === undefined ? undefined : r.int('otherTabId'),
     });
+    if (out.otherTabId !== undefined && !out.properties)
+      return bad(`${t} with otherTabId needs properties (the list to compare across tabs).`);
     if (out.properties && out.ignore) return bad(`${t} takes properties or ignore, not both.`);
     return out;
   },
@@ -1183,6 +1239,7 @@ const RULES: { [K in McpType]: (r: Reader, p: Record<string, unknown>, t: K) => 
     x: r.num('x'),
     y: r.num('y'),
     limit: Math.min(r.limit(), 20),
+    verbose: r.optBool('verbose') ?? false,
   }),
   check_text_overflow: (r) => ({ ...tab(r), ...frame(r), elementId: r.optEl(), limit: r.limit() }),
   open_tab(r, _p, t) {
