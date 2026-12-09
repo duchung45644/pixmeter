@@ -6,7 +6,7 @@ export const EDGE_URL =
 export const EXTENSION_ID = 'bkgdfebicmlicjnkgbemlidlnpbnaofh';
 /** Chrome Web Store listing; empty until it exists (Chrome visitors then see a 'coming soon' note). */
 export const CHROME_URL = '';
-export const VERSION = '1.3.0';
+export const VERSION = '1.4.0';
 
 /** Showcase rows: id → screenshot in public/img (null: no image, icon only). */
 export const SHOWCASE_IMAGES: Record<string, string | null> = {
@@ -318,6 +318,34 @@ const en = {
     title: 'Changelog',
     lead: 'What changed in each version of Pixmeter.',
     releases: [
+      {
+        version: '1.4.0',
+        date: 'December 9, 2026',
+        groups: [
+          {
+            name: 'New',
+            items: [
+              'A Pseudo-elements section in the inspector shows the size, position and colours of ::before and ::after at a glance.',
+              'Compare with another tab: diff the selected element against the same element in another tab (local against production, for example) and see only the values that differ.',
+              'Agents can read ::before / ::after styles, compare styles across two tabs, measure every child of an element with the gaps between them (measure_children), and close an open capture editor (close_capture). Needs @pixmeter/mcp-server 3.2.',
+            ],
+          },
+          {
+            name: 'Changed',
+            items: [
+              'Element ids survive a page re-render such as hot reload: the element at the same place gets its id back.',
+              'Agents see rules from stylesheets on other domains (CDNs), like the side panel does.',
+              'find_by_text skips hidden elements by default, and get_element_at_point gives a shorter answer unless asked for the full one.',
+            ],
+          },
+          {
+            name: 'Fixed',
+            items: [
+              'Agent screenshots no longer hang when the tab is in the background: the tab is brought forward first, and a stuck capture clears itself.',
+            ],
+          },
+        ],
+      },
       {
         version: '1.3.0',
         date: 'December 2, 2026',
@@ -718,6 +746,34 @@ const vi: Dict = {
     title: 'Nhật ký thay đổi',
     lead: 'Những gì thay đổi trong từng phiên bản Pixmeter.',
     releases: [
+      {
+        version: '1.4.0',
+        date: '09/12/2026',
+        groups: [
+          {
+            name: 'Mới',
+            items: [
+              'Mục Phần tử giả trong bảng inspect cho thấy ngay kích thước, vị trí và màu của ::before và ::after.',
+              'So với tab khác: so phần tử đang chọn với chính phần tử đó ở tab khác (chẳng hạn local với production) và chỉ xem các giá trị khác nhau.',
+              'Agent đọc được style của ::before / ::after, so style giữa hai tab, đo mọi phần tử con cùng khoảng cách giữa chúng (measure_children) và đóng trình chỉnh ảnh chụp đang mở (close_capture). Cần @pixmeter/mcp-server 3.2.',
+            ],
+          },
+          {
+            name: 'Thay đổi',
+            items: [
+              'Id phần tử giữ được qua lần render lại như hot reload: phần tử ở đúng chỗ cũ nhận lại id.',
+              'Agent thấy được rule từ stylesheet ở domain khác (CDN), giống bảng điều khiển.',
+              'find_by_text mặc định bỏ qua phần tử ẩn, get_element_at_point trả kết quả gọn hơn trừ khi yêu cầu bản đầy đủ.',
+            ],
+          },
+          {
+            name: 'Sửa lỗi',
+            items: [
+              'Agent chụp ảnh không còn bị treo khi tab ở nền: tab được đưa lên trước, và lần chụp bị kẹt tự được dọn.',
+            ],
+          },
+        ],
+      },
       {
         version: '1.3.0',
         date: '02/12/2026',
