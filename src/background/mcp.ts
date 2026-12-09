@@ -54,11 +54,6 @@ async function injectableTabs(): Promise<{ tab: Browser.tabs.Tab; on: boolean }[
   return tabs.map((tab, i) => ({ tab, on: on[i]! }));
 }
 
-/** Tabs with Pixmeter on, in tab order. */
-export async function pixmeterTabs(): Promise<Browser.tabs.Tab[]> {
-  return (await injectableTabs()).filter((t) => t.on).map((t) => t.tab);
-}
-
 // ---------------------------------------------------------------- agent turns Pixmeter on
 
 /** Turns Pixmeter on in a tab the way the toolbar icon does (set by the background entry). */
