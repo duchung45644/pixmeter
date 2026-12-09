@@ -144,7 +144,6 @@ The server offers one tool per command, plus `ping`. Every command except `list_
 | `duplicate_element`         | Duplicates an element                                                                         |
 | `draw_annotations`          | Draws measuring arrows, element frames and labels in an overlay (the page is not changed)     |
 | `clear_annotations`         | Removes that overlay                                                                          |
-| `get_full_page_screenshot`  | Screenshot of the whole page, including what needs scrolling                                  |
 | `compare_screenshot`        | Compares the page with an earlier capture or a mockup file: percent and diff image            |
 | `get_box_model`             | Margin, border, padding and content of an element in one call                                 |
 | `measure_spacing`           | All gaps and insets between an element's children in one call                                 |

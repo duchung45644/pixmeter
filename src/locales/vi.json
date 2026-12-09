@@ -119,8 +119,6 @@
     "area": "Chụp vùng",
     "element": "Phần tử",
     "visible": "Chụp màn hình",
-    "fullPage": "Chụp cả trang",
-    "fullPageResponsive": "Không dùng được khi xem responsive",
     "close": "Đóng (Esc)",
     "dragHint": "Kéo chuột để chọn vùng · Esc để huỷ",
     "copy": "Copy",
@@ -137,8 +135,6 @@
     "highlight": "Tô sáng",
     "text": "Chữ",
     "undo": "Hoàn tác (Ctrl+Z)",
-    "fullPageBusy": "Đang chụp cả trang…",
-    "fastFailed": "Không chụp nhanh được ($1), đã chuyển sang cuộn để chụp. Nếu đang mở DevTools ở tab này thì đóng lại rồi thử lại.",
     "padding": "Khoảng đệm"
   },
   "panel": {

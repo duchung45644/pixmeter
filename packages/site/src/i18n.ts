@@ -150,7 +150,7 @@ const en = {
         title: 'Capture and command palette',
         body: 'Share what you see and reach any tool without the mouse.',
         points: [
-          'Screenshot the view, one element or the whole page',
+          'Screenshot the view, an area or one element',
           'Annotate with arrows, boxes, pen, text and blur before saving or copying',
           'Ctrl+K finds and runs any tool by name, in English or Vietnamese',
         ],
@@ -274,10 +274,6 @@ const en = {
         'No. There is no analytics, tracking or server. Settings sync through your browser account if you have sync turned on.',
       ],
       [
-        'Why does it ask for the debugger permission?',
-        'Only for full-page screenshots: it resizes the page to capture it in one image, then detaches right away.',
-      ],
-      [
         'Does it slow down pages?',
         'No. Nothing runs until you turn Pixmeter on for a tab, and turning it off removes everything it added.',
       ],
@@ -342,6 +338,12 @@ const en = {
             name: 'Fixed',
             items: [
               'Agent screenshots no longer hang when the tab is in the background: the tab is brought forward first, and a stuck capture clears itself.',
+            ],
+          },
+          {
+            name: 'Removed',
+            items: [
+              'Full-page capture, for you and for agents (get_full_page_screenshot). It was unreliable on long and app-like pages and needed the debugger permission; Pixmeter no longer asks for it. Use your browser’s own full-page capture instead (Edge: Ctrl+Shift+S; Chrome: “Capture full size screenshot” in DevTools).',
             ],
           },
         ],
@@ -575,7 +577,7 @@ const vi: Dict = {
         title: 'Chụp ảnh và bảng lệnh',
         body: 'Chia sẻ thứ bạn thấy và gọi mọi công cụ không cần chuột.',
         points: [
-          'Chụp khung nhìn, một phần tử hoặc cả trang',
+          'Chụp khung nhìn, một vùng hoặc một phần tử',
           'Vẽ mũi tên, khung, nét bút, chữ và làm mờ trước khi lưu hoặc copy',
           'Ctrl+K tìm và chạy công cụ theo tên, bằng tiếng Việt hoặc tiếng Anh',
         ],
@@ -702,10 +704,6 @@ const vi: Dict = {
         'Không. Không analytics, không theo dõi, không máy chủ. Cài đặt đồng bộ qua tài khoản trình duyệt nếu bạn bật đồng bộ.',
       ],
       [
-        'Vì sao cần quyền debugger?',
-        'Chỉ để chụp cả trang: extension tạm phóng trang ra đủ chiều cao để chụp một ảnh, rồi ngắt ngay.',
-      ],
-      [
         'Có làm chậm trang không?',
         'Không. Không có gì chạy cho đến khi bạn bật Pixmeter trên tab, và tắt đi là gỡ sạch mọi thứ nó thêm vào.',
       ],
@@ -770,6 +768,12 @@ const vi: Dict = {
             name: 'Sửa lỗi',
             items: [
               'Agent chụp ảnh không còn bị treo khi tab ở nền: tab được đưa lên trước, và lần chụp bị kẹt tự được dọn.',
+            ],
+          },
+          {
+            name: 'Đã bỏ',
+            items: [
+              'Chụp cả trang, cho cả người dùng lẫn agent (get_full_page_screenshot). Tính năng này hay sai trên trang dài hoặc trang dạng ứng dụng và cần quyền debugger; Pixmeter không còn xin quyền đó nữa. Hãy dùng tính năng chụp cả trang có sẵn của trình duyệt (Edge: Ctrl+Shift+S; Chrome: “Capture full size screenshot” trong DevTools).',
             ],
           },
         ],

@@ -424,21 +424,13 @@ const SPECS: Record<McpType, Spec> = {
     ['annotations'],
   ],
   clear_annotations: ['Remove the draw_annotations overlay.'],
-  get_full_page_screenshot: [
-    'Screenshot of the whole page, including the part you have to scroll to. Shrunk or JPEG-compressed when a PNG would not fit ' +
-      'the connection limit; for detail on a long page use get_screenshot with elementId or rect. Has a captureId.',
-  ],
   compare_screenshot: [
-    'Compare the page (same options as get_screenshot, or fullPage) with a reference image: an earlier capture (referenceCaptureId from a ' +
-      'previous get_screenshot / get_full_page_screenshot / compare_screenshot) or a mockup file (referencePath, a PNG/JPEG/WebP under 600 KB). ' +
+    'Compare the page (same options as get_screenshot) with a reference image: an earlier capture (referenceCaptureId from a ' +
+      'previous get_screenshot / compare_screenshot) or a mockup file (referencePath, a PNG/JPEG/WebP under 600 KB). ' +
       'Returns diffPercent, differentPixels, the bounds of the difference and a diff image (differences in red). ' +
       'The reference is resized to the capture; aspectMismatch warns when the shapes differ.',
     {
       ...shotProps,
-      fullPage: {
-        type: 'boolean',
-        description: 'Compare the whole page (not with elementId or rect).',
-      },
       referenceCaptureId: str(
         LIMITS.captureId,
         'captureId of an earlier capture (the last 6 are kept).',

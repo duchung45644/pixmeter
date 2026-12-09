@@ -16,7 +16,6 @@ Pixmeter chỉ chạy trên một tab sau khi bạn bật nó ở tab đó. Ti�
 | `storage`                                   | Lưu tuỳ chọn và các chỉnh sửa đã lưu                                                              |
 | `sidePanel`                                 | Hiện chi tiết phần tử và trang trong bảng bên                                                     |
 | `contextMenus`                              | Mục **Pixmeter** trong menu chuột phải của trang và mục **Cài đặt** trên biểu tượng tiện ích      |
-| `debugger`                                  | Chụp cả trang, chỉ khi bạn chụp; tháo ra ngay sau đó                                              |
 | `declarativeNetRequestWithHostAccess`       | Chế độ responsive: cho trang hiện tại tải được trong các khung xem trước của chính nó trên tab đó |
 | Tuỳ chọn: truy cập mọi trang (`<all_urls>`) | Chỉ xin khi dùng chế độ responsive và khi đọc stylesheet khác nguồn                               |
 | Tuỳ chọn: `downloads`                       | Xin khi bạn tải tài nguyên hoặc ảnh xem trước mạng xã hội từ bảng bên                             |

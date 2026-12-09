@@ -40,7 +40,6 @@ export default defineConfig({
       'sidePanel',
       'alarms',
       'declarativeNetRequestWithHostAccess',
-      'debugger',
     ],
     optional_permissions: ['downloads', 'clipboardWrite'],
     optional_host_permissions: ['<all_urls>'],

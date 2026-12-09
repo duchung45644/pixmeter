@@ -79,7 +79,7 @@ Server → extension
 
 ## Commands
 
-`MCP_TYPES` lists the 76 command names (the 47 legacy ones, 5 agent-control ones, measure_distance and check_contrast, then 11 for annotating, comparing and measuring, then 7 for inspecting, `open_tab`, `drag_element`, `close_capture` and `measure_children`); `validateCall(command, payload)` is the schema. Every
+`MCP_TYPES` lists the 75 command names (the 47 legacy ones, 5 agent-control ones, measure_distance and check_contrast, then 10 for annotating, comparing and measuring, then 7 for inspecting, `open_tab`, `drag_element`, `close_capture` and `measure_children`); `validateCall(command, payload)` is the schema. Every
 command except `list_tabs` and `fetch_stylesheet` needs `tabId` (an integer from `list_tabs`);
 without it the error is "`<command>` requires a numeric tabId.". Unknown fields are dropped.
 An unknown command gives "Unknown action. Update the Pixmeter extension to the latest version.".
@@ -139,8 +139,7 @@ Common fields:
 | `measure_distance` | `elementId`, `toElementId?` (default: the parent) | `{from, to, relation: apart\|overlapping\|inside\|contains, gap{horizontal,vertical} or insets{top,right,bottom,left}, direction}` in CSS px |
 | `draw_annotations` | `annotations` (1–100 of `box` / `distance` / `arrow` / `label`), `replace?` (default true) | overlay in its own shadow host (`pixmeter-annotations`), `pointer-events: none`, page DOM untouched; element shapes follow scroll / resize; top page only. `{shown, note}` |
 | `clear_annotations` | — | `{cleared}` |
-| `get_full_page_screenshot` | — | whole page height (debugger route, else scroll-and-stitch); same size rules as `get_screenshot`; has a `captureId`. 40 s timeout |
-| `compare_screenshot` | the `get_screenshot` options or `fullPage?`; one of `referenceCaptureId` (an earlier `captureId`; the last 6 are kept in the page) or `referenceDataUrl` (PNG / JPEG / WebP ≤ 800 000 chars); `threshold?` (0–1, default 0.1), `tolerancePercent?` (default 0), `diffImage?` (default true) | `{diffPercent, differentPixels, totalPixels, match, differenceBounds, reference, resized?, aspectMismatch?, current{captureId}, dataUrl}` — `dataUrl` is the diff image, differences in red. The MCP server turns its own `referencePath` (a local file) into `referenceDataUrl` |
+| `compare_screenshot` | the `get_screenshot` options; one of `referenceCaptureId` (an earlier `captureId`; the last 6 are kept in the page) or `referenceDataUrl` (PNG / JPEG / WebP ≤ 800 000 chars); `threshold?` (0–1, default 0.1), `tolerancePercent?` (default 0), `diffImage?` (default true) | `{diffPercent, differentPixels, totalPixels, match, differenceBounds, reference, resized?, aspectMismatch?, current{captureId}, dataUrl}` — `dataUrl` is the diff image, differences in red. The MCP server turns its own `referencePath` (a local file) into `referenceDataUrl` |
 | `get_box_model` | `elementId`, `viewportId?` | `{margin, border, padding}` sides in px, `boxes{margin, border, padding, content}` as `{x,y,width,height}`, `boxSizing`, `transformed` |
 | `measure_spacing` | `elementId`, `limit?`, `viewportId?` | `{container, layout, children, gaps[{from,to,relation,gap,direction}], distinctGaps[{value,count}], insets, truncated}`; out-of-flow children are skipped |
 | `measure_point_to_point` | `from`, `to` (`{x,y}`) | `{dx, dy, distance, angle, page{from,to}}`; runs in the top page |

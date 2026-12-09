@@ -106,8 +106,7 @@ export async function withHiddenUi<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/** `keepCapturing`: the next step (full page) follows at once, so the main UI stays hidden. */
-export function closeCapture({ keepCapturing = false } = {}): void {
+export function closeCapture(): void {
   setCaptureKeyHandler(null);
   viewKey = null;
   if (ui) {
@@ -117,12 +116,11 @@ export function closeCapture({ keepCapturing = false } = {}): void {
   }
   Object.assign(cap, { view: 'bar', snap: '', modeBar: true, element: null, sel: null });
   cap.editor.img = null;
-  if (keepCapturing) return;
   hideUi(null);
   state.capturing = false;
 }
 
-/** Opens the capture session if needed (editor straight from element / full page capture). */
+/** Opens the capture session if needed (editor straight from element capture). */
 export async function ensureCapture(): Promise<boolean> {
   if (ui) return true;
   if (!state.capturing) {

@@ -144,7 +144,6 @@ Máy chủ cung cấp mỗi lệnh một công cụ, cộng thêm `ping`. Mọi 
 | `duplicate_element`         | Nhân bản một phần tử                                                                      |
 | `draw_annotations`          | Vẽ mũi tên đo, khung phần tử và nhãn lên một lớp phủ (không đổi trang)                    |
 | `clear_annotations`         | Xoá lớp phủ đó                                                                            |
-| `get_full_page_screenshot`  | Ảnh chụp cả trang, kể cả phần phải cuộn mới thấy                                          |
 | `compare_screenshot`        | So trang với một lần chụp trước hoặc ảnh mockup: phần trăm sai lệch và ảnh diff           |
 | `get_box_model`             | Margin, border, padding và content của một phần tử trong một lần gọi                      |
 | `measure_spacing`           | Mọi khoảng cách và lề giữa các phần tử con trong một lần gọi                              |

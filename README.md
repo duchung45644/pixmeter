@@ -48,7 +48,7 @@ corepack pnpm exec vitest run src
 | `dom/`        | DOM, selector, hình học, đơn vị viewport, a11y                       |
 | `style/`      | màu, theme, định dạng số                                             |
 | `tools/`      | logic của từng công cụ trên trang (đo, gióng, X-Ray, tìm, thống kê…) |
-| `capture/`    | chụp màn hình, chụp cả trang, khung, vẽ chú thích                    |
+| `capture/`    | chụp màn hình, khung, vẽ chú thích                                   |
 | `css/`        | rule CSS khớp, specificity, trạng thái, gợi ý, Tailwind              |
 | `edit/`       | sửa CSS: thay đổi, diff, lịch sử, lưu                                |
 | `element/`    | dữ liệu phần tử cho side panel (box, màu, font, layout…)             |

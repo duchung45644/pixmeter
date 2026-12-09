@@ -119,8 +119,6 @@
     "area": "Capture area",
     "element": "Element",
     "visible": "Capture visible area",
-    "fullPage": "Capture full page",
-    "fullPageResponsive": "Not available in responsive view",
     "close": "Close (Esc)",
     "dragHint": "Drag to select an area · Esc to cancel",
     "copy": "Copy",
@@ -137,8 +135,6 @@
     "highlight": "Highlight",
     "text": "Text",
     "undo": "Undo (Ctrl+Z)",
-    "fullPageBusy": "Capturing full page…",
-    "fastFailed": "Fast capture failed ($1), used scroll & stitch instead. Close DevTools on this tab if it is open.",
     "padding": "Padding"
   },
   "panel": {

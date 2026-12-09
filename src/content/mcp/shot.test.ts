@@ -27,7 +27,7 @@ afterEach(() => {
 
 const call = (type: Parameters<typeof runMcp>[0], payload: object) =>
   runMcp(type, { tabId: 1, ...payload });
-const COMPARE = { threshold: 0.1, tolerancePercent: 0, diffImage: true, fullPage: false };
+const COMPARE = { threshold: 0.1, tolerancePercent: 0, diffImage: true };
 
 it('compare_screenshot needs a capture that exists', async () => {
   const r = await call('compare_screenshot', { ...COMPARE, referenceCaptureId: 'shot-999' });

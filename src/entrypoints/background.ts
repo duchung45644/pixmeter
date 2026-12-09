@@ -1,7 +1,6 @@
 import { browser, defineBackground, i18n } from '#imports';
 import {
   CAPTURE_GAP,
-  chunkClips,
   cropBox,
   fitSize,
   nextCaptureDelay,
@@ -12,8 +11,6 @@ import {
   handleMessages,
   sendToTab,
   type CaptureResult,
-  type FullCaptureOpts,
-  type FullCaptureResult,
 } from '../lib/ext/messaging';
 import { isInjectable } from '../lib/ext/tabs';
 import {
@@ -163,48 +160,6 @@ async function captureForAi(tab?: {
   }
 }
 
-/** Port of bdFullCapture: the viewport is enlarged to the full height first, since
- * captureBeyondViewport alone leaves the off-screen part unpainted. */
-async function fullCapture(tabId: number, o: FullCaptureOpts): Promise<FullCaptureResult> {
-  const target = { tabId };
-  const send = (method: string, params?: object) =>
-    browser.debugger.sendCommand(target, method, params) as Promise<{ data: string }>;
-  try {
-    await browser.debugger.attach(target, '1.3');
-    try {
-      // no scrollbars in the shot (the enlarged viewport can still show a horizontal one)
-      await send('Emulation.setScrollbarsHidden', { hidden: true }).catch(() => {});
-      await send('Emulation.setDeviceMetricsOverride', {
-        width: o.width,
-        height: o.height + o.shift,
-        deviceScaleFactor: o.dpr,
-        mobile: false,
-      });
-      if (o.before) await send('Runtime.evaluate', { expression: o.before });
-      await new Promise((r) => setTimeout(r, 300)); // let layout and lazy images settle
-      const parts: string[] = [];
-      for (const clip of chunkClips(o.height, o.chunk, o.shift, o.width)) {
-        const res = await send('Page.captureScreenshot', {
-          format: 'png',
-          captureBeyondViewport: false,
-          optimizeForSpeed: true,
-          clip,
-        });
-        parts.push(`data:image/png;base64,${res.data}`);
-      }
-      return { ok: true, parts };
-    } finally {
-      if (o.after) await send('Runtime.evaluate', { expression: o.after }).catch(() => {});
-      await send('Emulation.clearDeviceMetricsOverride').catch(() => {});
-      await send('Emulation.setScrollbarsHidden', { hidden: false }).catch(() => {});
-      if (o.restore) await send('Runtime.evaluate', { expression: o.restore }).catch(() => {});
-      await browser.debugger.detach(target).catch(() => {});
-    }
-  } catch (e) {
-    return { ok: false, error: String((e as Error)?.message ?? e) };
-  }
-}
-
 // Port legacy-src/background.js:4560 (menu); the legacy declarativeContent ShowAction is dropped: the action is always enabled
 async function setup() {
   await setupPanels().catch(() => {});
@@ -269,10 +224,6 @@ export default defineBackground(() => {
         browser.permissions.request({ permissions: ['clipboardWrite'] }),
       capture_tab: (rect, sender) => captureTab(rect, sender.tab),
       capture_for_ai: (sender) => captureForAi(sender.tab),
-      full_capture: (opts, sender) =>
-        sender.tab?.id === undefined
-          ? { ok: false, error: 'no tab' }
-          : fullCapture(sender.tab.id, opts),
     },
     undefined,
     { sync: ['open_side_panel', 'dock_panel'] },

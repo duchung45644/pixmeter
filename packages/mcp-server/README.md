@@ -61,7 +61,7 @@ claude mcp add Pixmeter -e PIXMETER_MCP_TOKEN=<token> -- npx -y @pixmeter/mcp-se
 - **Check:** text contrast against the real background (WCAG ratio, AA/AAA, suggested fix),
   accessibility and SEO issues, meta tags, page weight.
 - **See:** screenshots of the page, one element or one area (with padding and 2×/4× zoom, with or
-  without the annotations), the full page, returned as images; responsive mode with several
+  without the annotations), returned as images; responsive mode with several
   viewports at once.
 - **Compare:** `compare_screenshot` diffs the page against an earlier capture or a mockup file
   (`referencePath`, under 600 KB) and returns the percentage and a diff image.

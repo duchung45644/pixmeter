@@ -150,59 +150,6 @@ describe('capture', () => {
     expect(cap).toHaveBeenCalledTimes(2);
     await Promise.all([a, b]);
   });
-
-  const fullOpts = {
-    width: 800,
-    height: 1000,
-    dpr: 1,
-    chunk: 8000,
-    shift: 0,
-    before: 'B',
-    after: 'A',
-    restore: 'R',
-  };
-  const debuggerStub = (fail?: string) => {
-    const cmds: string[] = [];
-    vi.spyOn(fakeBrowser.debugger, 'attach').mockResolvedValue(undefined as never);
-    const detach = vi.spyOn(fakeBrowser.debugger, 'detach').mockResolvedValue(undefined as never);
-    vi.spyOn(fakeBrowser.debugger, 'sendCommand').mockImplementation((async (
-      _t: unknown,
-      method: string,
-      params?: { expression?: string },
-    ) => {
-      cmds.push(params?.expression ? `${method}(${params.expression})` : method);
-      if (method === fail) throw new Error('boom');
-      return { data: 'png' };
-    }) as never);
-    return { cmds, detach };
-  };
-
-  it('full_capture runs the commands in order', async () => {
-    start();
-    const { cmds, detach } = debuggerStub();
-    const p = call('full_capture', [fullOpts], page);
-    expect(await p).toEqual({ ok: true, parts: ['data:image/png;base64,png'] });
-    expect(cmds).toEqual([
-      'Emulation.setScrollbarsHidden',
-      'Emulation.setDeviceMetricsOverride',
-      'Runtime.evaluate(B)',
-      'Page.captureScreenshot',
-      'Runtime.evaluate(A)',
-      'Emulation.clearDeviceMetricsOverride',
-      'Emulation.setScrollbarsHidden',
-      'Runtime.evaluate(R)',
-    ]);
-    expect(detach).toHaveBeenCalled();
-  });
-
-  it('full_capture always cleans up when a screenshot throws (Review Focus 2)', async () => {
-    start();
-    const { cmds, detach } = debuggerStub('Page.captureScreenshot');
-    expect(await call('full_capture', [fullOpts], page)).toEqual({ ok: false, error: 'boom' });
-    expect(cmds).toContain('Emulation.clearDeviceMetricsOverride');
-    expect(cmds).toContain('Runtime.evaluate(R)');
-    expect(detach).toHaveBeenCalled();
-  });
 });
 
 describe('side panel', () => {

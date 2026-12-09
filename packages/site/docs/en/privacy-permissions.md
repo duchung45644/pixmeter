@@ -16,7 +16,6 @@ Pixmeter runs on a tab only after you turn it on for that tab. It has no standin
 | `storage`                                    | Save your preferences and saved edits                                                 |
 | `sidePanel`                                  | Show element and page details in the side panel                                       |
 | `contextMenus`                               | The **Pixmeter** item in the page's context menu and **Settings** on the toolbar icon |
-| `debugger`                                   | Full-page screenshots, only when you take one; detached right after                   |
 | `declarativeNetRequestWithHostAccess`        | Responsive mode: let the current page load inside its own preview frames on that tab  |
 | Optional: access to all sites (`<all_urls>`) | Requested only for responsive mode and reading cross-origin stylesheets               |
 | Optional: `downloads`                        | Requested when you download assets or the social preview image from the side panel    |

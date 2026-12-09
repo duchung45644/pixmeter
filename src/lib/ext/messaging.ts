@@ -20,27 +20,14 @@ import type { PageData, PageWeight, Technology } from '../page/types';
 
 export type CaptureResult =
   { success: true; dataUrl: string } | { success: false; error: 'INVALID_URL' | 'CAPTURE_FAILED' };
-export interface FullCaptureOpts {
-  width: number;
-  height: number;
-  dpr: number;
-  chunk: number;
-  /** The page is pushed down this much (`before`) so the cover sits above the captured area. */
-  shift: number;
-  before?: string;
-  after?: string;
-  restore?: string;
-}
 export type AiCapture =
   | { ok: true; dataUrl: string; width: number; height: number }
   | { ok: false; reason: 'capture_failed' | 'script_inactive' };
-export type FullCaptureResult = { ok: true; parts: string[] } | { ok: false; error: string };
 
 export interface BackgroundApi {
   close_extension(): void;
   request_clipboard_permission(): boolean;
   capture_tab(rect: DeviceRect | null): CaptureResult;
-  full_capture(opts: FullCaptureOpts): FullCaptureResult;
   go_to_tab(tabId: number): boolean;
   open_external_tab(url: string): boolean;
   open_side_panel(): { success: boolean; error?: string };

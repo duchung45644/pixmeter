@@ -36,10 +36,6 @@ Website không cho phép hiển thị bên trong khung. Bấm **Cấp quyền tr
 
 Sao chép ảnh cần trang an toàn (HTTPS). Ở các trang khác, hãy dùng **Lưu**.
 
-## Chụp cả trang chậm hoặc hiện cảnh báo
-
-Cách chụp nhanh không chạy được khi DevTools đang mở ở tab đó. Đóng DevTools rồi chụp lại; nếu không, Pixmeter sẽ chuyển sang cuộn và ghép ảnh.
-
 ## Bấm phím không có tác dụng
 
 - Pixmeter có thể đang tạm dừng: khi đó dock chỉ còn **Tiếp tục** và **Thoát**. Nhấn `H`.

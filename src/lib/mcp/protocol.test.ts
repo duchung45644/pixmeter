@@ -25,7 +25,7 @@ const ruleRef = { stylesheet: 'a.css', selector: '.x', wrappers: [], occ: 0, sco
 
 describe('commands', () => {
   it('has the 47 legacy names first, then the agent-control and measuring commands', () => {
-    expect(MCP_TYPES).toHaveLength(76);
+    expect(MCP_TYPES).toHaveLength(75);
     expect(MCP_TYPES.slice(0, 47)).toEqual(LEGACY_10_15);
     expect(MCP_TYPES.slice(47)).toEqual([
       'enable_tab',
@@ -37,7 +37,6 @@ describe('commands', () => {
       'check_contrast',
       'draw_annotations',
       'clear_annotations',
-      'get_full_page_screenshot',
       'compare_screenshot',
       'get_box_model',
       'measure_spacing',
@@ -324,7 +323,7 @@ describe('validateCall', () => {
     const v = (extra: object) => validateCall('compare_screenshot', { tabId: 1, ...extra });
     expect(v({ referenceCaptureId: 'shot-2' })).toMatchObject({
       ok: true,
-      payload: { threshold: 0.1, tolerancePercent: 0, diffImage: true, fullPage: false },
+      payload: { threshold: 0.1, tolerancePercent: 0, diffImage: true },
     });
     expect(v({}).ok).toBe(false);
     expect(v({ referenceCaptureId: 'a', referenceDataUrl: 'data:image/png;base64,AA' }).ok).toBe(
@@ -333,7 +332,6 @@ describe('validateCall', () => {
     expect(v({ referenceDataUrl: 'data:text/html;base64,AA' }).ok).toBe(false);
     expect(v({ referenceDataUrl: 'data:image/png;base64,AA' }).ok).toBe(true);
     expect(v({ referenceCaptureId: 'a', threshold: 2 }).ok).toBe(false);
-    expect(v({ referenceCaptureId: 'a', fullPage: true, elementId: 'v-a' }).ok).toBe(false);
   });
   it('checks the measuring and waiting payloads', () => {
     expect(

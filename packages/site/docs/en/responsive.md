@@ -47,7 +47,7 @@ Drag a frame's right edge, bottom edge or bottom-right corner to resize it.
 
 Tools you switch on from the dock or with their keys run in every frame: inspector, X-Ray, layout grid, rulers, measure, design overlay and color picker. Select an element in any frame; the side panel then follows that frame. **Find Element** searches all frames and adds up the counts.
 
-**Capture Screenshot** works on the whole view; its **Element** mode captures the element selected in a frame. **Capture full page** is not available in responsive view.
+**Capture Screenshot** works on the whole view; its **Element** mode captures the element selected in a frame.
 
 ## Breakpoints
 

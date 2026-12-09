@@ -1,7 +1,6 @@
 /**
- * Screenshots for the agent (MCP get_screenshot, get_full_page_screenshot, compare_screenshot).
- * The whole tab, one element or one rectangle (with padding and zoom), the page's full height,
- * with or without the annotation overlay. Every image is kept small enough for one socket frame,
+ * Screenshots for the agent (MCP get_screenshot, compare_screenshot).
+ * The whole tab, one element or one rectangle (with padding and zoom), with or without the annotation overlay. Every image is kept small enough for one socket frame,
  * and remembered under a `captureId` so a later compare_screenshot can use it as the baseline.
  */
 import { isFullyVisible } from '../../lib/capture/capture';
@@ -19,7 +18,6 @@ import { sendToBackground } from '../../lib/ext/messaging';
 import { SLOW_TIMEOUT_MS, type McpPayloads, type ShotOptions } from '../../lib/mcp/protocol';
 import { hideUi } from '../core/session';
 import { state } from '../core/state.svelte';
-import { fullPageCanvas } from '../tools/capture/fullpage';
 import { innerScroller, stitchElement, stitchInner } from '../tools/capture/element';
 import {
   closeCapture,
@@ -267,20 +265,6 @@ async function shootTarget(o: ShotOptions): Promise<Shot> {
   }
 }
 
-async function shootFullPage(): Promise<Shot> {
-  const { canvas, via, note } = await fullPageCanvas();
-  if (!canvas) return fail(`capture_failed${note ? `: ${note}` : ''}`);
-  return {
-    canvas,
-    info: {
-      region: 'full page',
-      via,
-      pageSize: { width: canvas.width, height: canvas.height, unit: 'image px' },
-      ...(note && { note: `The fast route failed (${note}); the page was scrolled and stitched.` }),
-    },
-  };
-}
-
 function finish(shot: Shot) {
   const enc = encode(shot.canvas);
   const captureId = remember(enc);
@@ -317,9 +301,7 @@ export async function compare(p: McpPayloads['compare_screenshot']) {
     return fail(
       `No capture with id ${p.referenceCaptureId} (only the last ${KEEP} are kept, and they are lost when the page reloads).`,
     );
-  const shot = await capturing(!!p.annotations, () =>
-    p.fullPage ? shootFullPage() : shootTarget(p),
-  );
+  const shot = await capturing(!!p.annotations, () => shootTarget(p));
   const cur = shot.canvas;
   const refImg = await loadImg(ref.dataUrl).catch(() =>
     fail('The reference image could not be read.'),
@@ -391,6 +373,5 @@ export const shotCommands: Commands = {
     }
   },
   close_capture: () => ({ closed: closeUserCapture() }),
-  get_full_page_screenshot: () => capturing(false, async () => finish(await shootFullPage())),
   compare_screenshot: compare,
 };

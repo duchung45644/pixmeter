@@ -36,10 +36,6 @@ The site forbids being shown inside a frame. Click **Grant access** in the frame
 
 Copying an image needs a secure (HTTPS) page. On other pages, use **Save**.
 
-## Full page capture is slow or shows a warning
-
-The fast capture fails when DevTools is open on the tab. Close DevTools and capture again; otherwise Pixmeter falls back to scrolling and stitching.
-
 ## Keys do nothing
 
 - Pixmeter may be paused: the dock then shows only **Resume** and **Quit**. Press `H`.

@@ -47,7 +47,7 @@ Kéo cạnh phải, cạnh dưới hoặc góc dưới bên phải của khung �
 
 Những công cụ bạn bật từ dock hoặc bằng phím sẽ chạy trong mọi khung: trình kiểm tra, X-Ray, lưới bố cục, thước, đo vùng, đè ảnh thiết kế và chọn màu. Bạn chọn phần tử ở khung nào thì bảng bên theo khung đó. **Tìm Phần tử** tìm trên mọi khung và cộng dồn số kết quả.
 
-**Chụp Màn hình** chụp toàn bộ khung nhìn; chế độ **Phần tử** chụp phần tử đang chọn trong một khung. **Chụp cả trang** không dùng được khi xem responsive.
+**Chụp Màn hình** chụp toàn bộ khung nhìn; chế độ **Phần tử** chụp phần tử đang chọn trong một khung.
 
 ## Breakpoint
 

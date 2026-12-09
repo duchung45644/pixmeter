@@ -44,10 +44,10 @@ it('opens the mode bar over a hidden main UI; element button only when given', a
   expect(capHost()).not.toBeNull();
   expect(state.capturing).toBe(true);
   expect(mainHost().dataset.capture).toBe('all');
-  expect(bar('mode')!.querySelectorAll('button')).toHaveLength(4);
+  expect(bar('mode')!.querySelectorAll('button')).toHaveLength(3);
   esc();
   await openCaptureBar({ element: () => {} });
-  expect(bar('mode')!.querySelectorAll('button')).toHaveLength(5);
+  expect(bar('mode')!.querySelectorAll('button')).toHaveLength(4);
 });
 
 it('a second open while capturing does nothing (Review Focus 5)', async () => {
@@ -140,24 +140,4 @@ describe('captureElement', () => {
 it('save_screenshot path (openBar) opens the mode bar', async () => {
   openBar();
   await vi.waitFor(() => expect(bar('mode')).toBeTruthy());
-});
-
-it('full page is disabled while responsive (Q6)', async () => {
-  state.responsiveOn = true;
-  try {
-    await openCaptureBar();
-    // area, visible, full page, close (no element button: no frame holds a selection)
-    const full = bar('mode')!.querySelectorAll('button')[2]!;
-    expect(full.disabled).toBe(true);
-    expect(full.title).toBeTruthy();
-  } finally {
-    state.responsiveOn = false;
-  }
-});
-
-it('full page stays enabled outside responsive', async () => {
-  await openCaptureBar();
-  const full = bar('mode')!.querySelectorAll('button')[2]!;
-  expect(full.disabled).toBe(false);
-  expect(full.title).toBe('');
 });

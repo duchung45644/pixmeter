@@ -5,8 +5,26 @@ import { hideUi } from '../../core/session';
 import { state } from '../../core/state.svelte';
 import { frameSelectionRect } from '../../responsive/shell.svelte';
 import { openCaptureEditor } from './editor';
-import { hideFixed } from './fullpage';
 import { flash, frames, grabVisible, loadImg, settle, sleep } from './session';
+
+/** Fixed/sticky elements would repeat in every slice; hidden after the first one (:10). */
+export function hideFixed(): [HTMLElement, string, string][] {
+  // all reads first: a write between getComputedStyle calls forces a style recalc each time
+  const hits = [...(document.body?.getElementsByTagName('*') ?? [])].filter((el) => {
+    const pos = getComputedStyle(el).position;
+    return pos === 'fixed' || pos === 'sticky';
+  }) as HTMLElement[];
+  return hits.map((el) => {
+    const s = el.style;
+    const saved: [HTMLElement, string, string] = [
+      el,
+      s.getPropertyValue('visibility'),
+      s.getPropertyPriority('visibility'),
+    ];
+    s.setProperty('visibility', 'hidden', 'important');
+    return saved;
+  });
+}
 
 /** Hide our UI, grab the tab cropped to `rect()` (viewport CSS px) and open the editor. */
 async function grabRect(rect: () => Edges | null, after: () => void = () => {}): Promise<void> {

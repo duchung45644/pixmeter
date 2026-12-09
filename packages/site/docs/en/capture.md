@@ -9,7 +9,6 @@ Press `8` or click **Capture Screenshot**. The screen freezes, the Pixmeter UI h
 | **Element**              | Pick an element with the inspector (click it; `Esc` cancels). The capture is cropped to the element and opens framed with padding. |
 | **Capture area**         | Active right away: drag to select an area.                                                                                         |
 | **Capture visible area** | The visible part of the page.                                                                                                      |
-| **Capture full page**    | The whole page, top to bottom. Not available in responsive view.                                                                   |
 
 ## After selecting an area
 
@@ -21,7 +20,7 @@ A small bar next to the selection offers:
 
 ## The editor
 
-Visible-area, full-page and element captures open straight in the editor. Its bar has:
+Visible-area and element captures open straight in the editor. Its bar has:
 
 - **Copy** and **Save**.
 - **Markup**: turns the drawing tools on or off.
@@ -40,12 +39,6 @@ Drawing tools, each with its key:
 Pick one of six colors and one of three stroke sizes. With **Text**, click to place the text, type, and press `Enter`. **Undo (Ctrl+Z)** removes the last mark.
 
 The copy and save buttons show **Copied**, **Saved** or **Failed** for a moment.
-
-## Full page
-
-Pixmeter first tries a fast capture that renders the whole page at once through the browser's debugging interface (the `debugger` permission). It attaches only for that capture and detaches right after; the browser may show a notice bar while it is attached.
-
-If the fast capture fails (most often because DevTools is open on that tab), Pixmeter scrolls the page and stitches the pieces instead, and tells you why: **Fast capture failed (…), used scroll & stitch instead. Close DevTools on this tab if it is open.**
 
 ## Copy and save
 

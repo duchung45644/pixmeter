@@ -283,7 +283,6 @@ export const MCP_TYPES = [
   'check_contrast',
   'draw_annotations',
   'clear_annotations',
-  'get_full_page_screenshot',
   'compare_screenshot',
   'get_box_model',
   'measure_spacing',
@@ -324,7 +323,6 @@ export const SLOW_TYPES: readonly McpType[] = [
   'enter_responsive_mode',
   'exit_responsive_mode',
   'set_viewport',
-  'get_full_page_screenshot',
   'compare_screenshot',
   'wait_for',
   'screenshot_at_breakpoints',
@@ -567,10 +565,8 @@ export interface McpPayloads {
     InFrame & { elementId?: string; deltaX?: number; deltaY?: number; to?: 'top' | 'bottom' };
   draw_annotations: Tab & { annotations: McpAnnotation[]; replace: boolean };
   clear_annotations: Tab;
-  get_full_page_screenshot: Tab;
   compare_screenshot: Tab &
     ShotOptions & {
-      fullPage: boolean;
       referenceCaptureId?: string;
       referenceDataUrl?: string;
       /** Per-pixel colour tolerance, 0–1 (default 0.1). */
@@ -1092,7 +1088,6 @@ const RULES: { [K in McpType]: (r: Reader, p: Record<string, unknown>, t: K) => 
     };
   },
   clear_annotations: tab,
-  get_full_page_screenshot: tab,
   close_capture: tab,
   measure_children: (r, p, t) =>
     defined({
@@ -1113,14 +1108,9 @@ const RULES: { [K in McpType]: (r: Reader, p: Record<string, unknown>, t: K) => 
       const v = r.optNum(k) ?? dflt;
       return v >= 0 && v <= max ? v : bad(`${t} ${k} must be between 0 and ${max}.`);
     };
-    const fullPage = r.optBool('fullPage') ?? false;
-    const opts = shotOptions(r, t);
-    if (fullPage && (opts.elementId || opts.rect))
-      return bad(`${t} fullPage cannot be combined with elementId or rect.`);
     return defined({
       ...tab(r),
-      ...opts,
-      fullPage,
+      ...shotOptions(r, t),
       referenceCaptureId,
       referenceDataUrl,
       threshold: unit('threshold', 0.1, 1),
