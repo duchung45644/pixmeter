@@ -2,13 +2,13 @@
  * MCP in the background (Đợt 8): the socket's lifecycle, the status every page shows, and the
  * command router. Legacy: background.js:2322 (F), :2810 (V), :2919 (`target: 'mcp'`, removed).
  */
+import { diffStyles, fromMap } from '../lib/style/diff';
 import { browser, type Browser } from '#imports';
 import {
   CALL_TIMEOUT_MS,
   connectPrompt,
   ERR,
   SLOW_TIMEOUT_MS,
-  SHOT_TYPES,
   SLOW_TYPES,
   timeoutError,
   validateCall,
@@ -76,9 +76,6 @@ export async function agentMayEnable(): Promise<boolean> {
 const ENABLE_WAIT_MS = 5000;
 const LOAD_WAIT_MS = 20_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** After switching to a tab for a screenshot, before the page has painted. */
-const SHOW_TAB_MS = 300;
-
 /** The tab once it has finished loading, or why not (closed, or still loading after `ms`). */
 async function waitForLoad(
   tabId: number,
@@ -316,11 +313,6 @@ export async function forwardToTab(
     if (!on.ok) return on;
   }
   if (type === 'exit_responsive_mode') reloading.set(tabId, Date.now());
-  if (SHOT_TYPES.includes(type) && !tab.active) {
-    // the browser captures only the tab on screen, and a hidden tab runs no animation frames
-    await browser.tabs.update(tabId, { active: true }).catch(() => {});
-    await sleep(SHOW_TAB_MS);
-  }
   const ms = SLOW_TYPES.includes(type) ? SLOW_TIMEOUT_MS : CALL_TIMEOUT_MS;
   return withTimeout(
     sendToFrame(tabId, 0, 'mcp_call', type, payload).then(
@@ -379,19 +371,15 @@ async function compareAcrossTabs(c: McpPayloads['compare_styles']): Promise<Call
     read(c.tabId, c.elementId, c.pseudo),
     read(c.otherTabId!, c.otherElementId, c.otherPseudo ?? c.pseudo),
   ]);
+  const other = (e: string) => fail(`Other tab (${c.otherTabId}): ${e}`);
   if (!ra.ok) return ra;
-  if (!rb.ok) return fail(`Other tab (${c.otherTabId}): ${rb.error}`);
-  type Read = { elements: ({ styles?: Record<string, string>; error?: string } & object)[] };
-  const ea = (ra.data as Read).elements[0]!;
-  const eb = (rb.data as Read).elements[0]!;
-  if (ea.error) return fail(ea.error);
-  if (eb.error) return fail(`Other tab (${c.otherTabId}): ${eb.error}`);
-  const differences = properties
-    .filter((k) => ea.styles![k] !== eb.styles![k])
-    .map((property) => ({ property, a: ea.styles![property], b: eb.styles![property] }));
-  const brief = ({ styles: _, ...rest }: typeof ea & { styles?: unknown }) => rest; // eslint-disable-line @typescript-eslint/no-unused-vars
-  const a = brief(ea);
-  const b = brief(eb);
+  if (!rb.ok) return other(rb.error);
+  type Read = { elements: { styles?: Record<string, string>; error?: string }[] };
+  const { styles: sa = {}, ...a } = (ra.data as Read).elements[0]!;
+  const { styles: sb = {}, ...b } = (rb.data as Read).elements[0]!;
+  if (a.error) return fail(a.error);
+  if (b.error) return other(b.error);
+  const { differences } = diffStyles(fromMap(sa), fromMap(sb), properties);
   return {
     ok: true,
     data: {

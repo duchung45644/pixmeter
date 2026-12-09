@@ -21,7 +21,8 @@ import { onStop, sessionSignal } from '../core/session';
 import { requestPaint } from '../core/overlay';
 import { state } from '../core/state.svelte';
 import { hideFloatingPanel, selectChild, selectElement, selectParent } from '../tools/inspector';
-import { collectElementDetails, cssOf, pseudoCssOf, styleMap } from './details';
+import { collectElementDetails, computedCss, pseudoCssOf, styleMap } from './details';
+import { rootAt } from '../edit/rules';
 import {
   canHighlight,
   clearHighlights,
@@ -50,17 +51,36 @@ const attr = () => ID_ATTR(browser.runtime.id);
 /** Where each handed-out id sat, so a re-rendered page can give the id to the new element. */
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never rendered
 const traces = new Map<string, ElementTrace>();
-const MAX_TRACES = 5000;
+const MAX_TRACES = 1000;
+/**
+ * Ids waiting for their trace. A trace can scan the document once per ancestor, so it is taken
+ * after the reply that handed the id out, not while a result of hundreds of elements is built.
+ */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never rendered
+const untraced = new Map<string, WeakRef<Element>>();
+let traceTimer: ReturnType<typeof setTimeout> | null = null;
 
-export const elementId = (el: Element) => {
-  const id = ensureElementId(el, attr(), ids);
-  if (!traces.has(id)) {
+function flushTraces(): void {
+  if (traceTimer !== null) clearTimeout(traceTimer);
+  traceTimer = null;
+  for (const [id, ref] of untraced) {
+    const el = ref.deref();
+    if (!el?.isConnected) continue;
     if (traces.size >= MAX_TRACES) traces.delete(traces.keys().next().value!);
     try {
       traces.set(id, traceOf(el));
     } catch {
-      // detached or odd node: no trace, the id simply cannot be re-found
+      // odd node: no trace, the id simply cannot be re-found
     }
+  }
+  untraced.clear();
+}
+
+export const elementId = (el: Element) => {
+  const id = ensureElementId(el, attr(), ids);
+  if (!traces.has(id) && !untraced.has(id)) {
+    untraced.set(id, new WeakRef(el));
+    traceTimer ??= setTimeout(flushTraces, 0);
   }
   return id;
 };
@@ -72,6 +92,7 @@ export const elementId = (el: Element) => {
 export const elementById = (id: string) => {
   const el = resolveElementById(id, attr(), ids);
   if (el) return el;
+  if (untraced.size) flushTraces();
   const t = traces.get(id);
   const again = t && refind(t);
   if (!again || again.hasAttribute(attr())) return null; // never steal another id's element
@@ -168,29 +189,24 @@ function forgetSelection(): void {
   clearHighlights();
 }
 
-/** ContentApi handlers the panel uses, merged into the entrypoint's table. */
 /** Element a fullPath names (shadow hosts joined with ` >>> `), or null. */
 export function byPath(path: string): Element | null {
-  let root: Document | ShadowRoot = document;
-  const parts = path.split(' >>> ');
-  for (const [n, part] of parts.entries()) {
-    let el: Element | null;
-    try {
-      el = root.querySelector(part.trim());
-    } catch {
-      return null;
-    }
-    if (!el || n === parts.length - 1) return el;
-    if (!el.shadowRoot) return null;
-    root = el.shadowRoot;
+  const parts = path.split(' >>> ').map((s) => s.trim());
+  const last = parts.pop()!;
+  try {
+    return rootAt(parts.length ? parts.join(' >>> ') : null)?.querySelector(last) ?? null;
+  } catch {
+    return null;
   }
-  return null;
 }
 
+/** ContentApi handlers the panel uses, merged into the entrypoint's table. */
 export const sidePanelHandlers: Handlers<ContentApi> = {
   css_of(selector) {
     const el = byPath(selector);
-    return el ? { css: cssOf(el), ...pseudoCssOf(el) } : { error: 'not_found' };
+    if (!el) return { error: 'not_found' };
+    const s = getComputedStyle(el);
+    return { css: computedCss(s), ...pseudoCssOf(el, s) };
   },
   select_parent: (id) => withId(typeof id === 'string' ? id : undefined, selectParent),
   select_child: (id) => withId(typeof id === 'string' ? id : undefined, selectChild),

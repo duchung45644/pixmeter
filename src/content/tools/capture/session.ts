@@ -58,7 +58,14 @@ function onKey(e: KeyboardEvent): boolean {
   return viewKey?.(e) ?? false;
 }
 
+/** Set while an agent shot runs: once it aborts (its call timed out), every later grab fails. */
+let grabSignal: AbortSignal | null = null;
+export function setGrabSignal(s: AbortSignal | null): void {
+  grabSignal = s;
+}
+
 export async function grabVisible(): Promise<string> {
+  grabSignal?.throwIfAborted();
   const r = await sendToBackground('capture_tab', null).catch(() => null);
   if (!r?.success) throw new Error('capture failed');
   return r.dataUrl;

@@ -3,19 +3,19 @@
   import { i18n } from '#i18n';
   import type { CssMap, ElementDetails } from '../../../lib/element/types';
   import { sendToFrame } from '../../../lib/ext/messaging';
+  import { diffStyles, fromMap, type StyleDiff } from '../../../lib/style/diff';
   import Section from '../Section.svelte';
   import { panel } from '../store.svelte';
 
   /** Same element, another tab (local vs production): the computed values that differ. */
   let { el }: { el: ElementDetails } = $props();
 
-  type Row = { property: string; a: string; b: string };
   type PageTab = { id: number; title: string; url: string };
   /** null until asked: pinging every tab on each selection would be wasteful. */
   let tabs = $state<PageTab[] | null>(null);
   let tabId = $state<number | null>(null);
   let selector = $state('');
-  let rows = $state<Row[] | null>(null);
+  let rows = $state<StyleDiff[] | null>(null);
   let error = $state('');
   let busy = $state(false);
 
@@ -61,9 +61,8 @@
       else {
         const a = flat(el);
         const b = flat(r);
-        rows = [...new Set([...Object.keys(a), ...Object.keys(b)])]
-          .filter((p) => (a[p] ?? '') !== (b[p] ?? ''))
-          .map((p) => ({ property: p, a: a[p] ?? '—', b: b[p] ?? '—' }));
+        const names = new Set([...Object.keys(a), ...Object.keys(b)]);
+        rows = diffStyles(fromMap(a), fromMap(b), names).differences;
       }
     } finally {
       busy = false;
@@ -94,7 +93,6 @@
       <select
         class="w-full truncate rounded-btn border border-line bg-transparent px-2 py-1"
         bind:value={tabId}
-        onfocus={loadTabs}
       >
         {#each tabs as t (t.id)}<option value={t.id}>{label(t)}</option>{/each}
       </select>
@@ -132,8 +130,8 @@
                 <td class="truncate py-0.5 pr-2 text-sky-300 light:text-sky-700" title={r.property}
                   >{r.property}</td
                 >
-                <td class="py-0.5 pr-2 break-all">{r.a}</td>
-                <td class="py-0.5 break-all">{r.b}</td>
+                <td class="py-0.5 pr-2 break-all">{r.a || '—'}</td>
+                <td class="py-0.5 break-all">{r.b || '—'}</td>
               </tr>
             {/each}
           </tbody>

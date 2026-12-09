@@ -4,7 +4,8 @@
  * boxes line up, what differs between two elements, what sits at a point, and text that is cut.
  */
 import { isOwnHost, queryAllDeep, SKIP_TAGS } from '../../lib/dom/dom';
-import { displaySelector } from '../../lib/dom/selector';
+import { classes, displaySelector } from '../../lib/dom/selector';
+import { diffStyles } from '../../lib/style/diff';
 import { LIMITS, type PseudoElement } from '../../lib/mcp/protocol';
 import { isOwn } from '../core/events';
 import { elementId } from '../sidepanel/bridge.svelte';
@@ -20,8 +21,7 @@ const rectOf = (el: Element) => {
 };
 /** id, tag and a short selector: at most 2 classes, cut to 60 chars. */
 const short = (el: Element) => {
-  const cls =
-    typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean) : [];
+  const cls = classes(el);
   const sel =
     el.localName +
     (el.id ? `#${el.id}` : '') +
@@ -55,9 +55,11 @@ export function computedStyles(
   properties: readonly string[],
   pseudo?: PseudoElement,
 ): Record<string, string> {
-  const s = getComputedStyle(el, pseudo ?? null);
-  return Object.fromEntries(properties.map((p) => [p, s.getPropertyValue(p).trim()]));
+  return pickStyles(getComputedStyle(el, pseudo ?? null), properties);
 }
+
+const pickStyles = (s: CSSStyleDeclaration, properties: readonly string[]) =>
+  Object.fromEntries(properties.map((p) => [p, s.getPropertyValue(p).trim()]));
 
 /** ::before / ::after are only drawn when `content` is set; other pseudo-elements always apply. */
 export function pseudoExists(el: Element, pseudo: PseudoElement): boolean {
@@ -68,6 +70,9 @@ export function pseudoExists(el: Element, pseudo: PseudoElement): boolean {
 
 const PSEUDO_MISSING =
   'This element has no such pseudo-element (content is none), so the values are the defaults.';
+
+/** Styles the compact get_element_at_point reports. */
+const AT_POINT_PROPS = ['color', 'background-color', 'font-size', 'font-weight', 'line-height'];
 
 /** Styles measure_children reports per child unless the agent lists its own. */
 export const DEFAULT_CHILD_PROPS = [
@@ -215,18 +220,8 @@ export const inspectCommands: Commands = {
     const sa = getComputedStyle(ea, pseudo ?? null);
     const sb = getComputedStyle(eb, pb ?? null);
     const names = properties ?? Array.from(sa, (n) => n).filter((n) => !ignore?.includes(n));
-    const differences: { property: string; a: string; b: string }[] = [];
-    let truncated = false;
-    for (const property of names) {
-      const va = sa.getPropertyValue(property).trim();
-      const vb = sb.getPropertyValue(property).trim();
-      if (va === vb) continue;
-      if (differences.length >= LIMITS.styleDiffs) {
-        truncated = true;
-        break;
-      }
-      differences.push({ property, a: va, b: vb });
-    }
+    const read = (s: CSSStyleDeclaration) => (p: string) => s.getPropertyValue(p).trim();
+    const { differences, truncated } = diffStyles(read(sa), read(sb), names, LIMITS.styleDiffs);
     return {
       a: { ...brief(ea), ...(pseudo && { pseudo, exists: pseudoExists(ea, pseudo) }) },
       b: { ...brief(eb), ...(pb && { pseudo: pb, exists: pseudoExists(eb, pb) }) },
@@ -256,20 +251,13 @@ export const inspectCommands: Commands = {
         total: stack.length,
       };
     // compact by default: long class lists (atomic CSS) fill the agent's context fast
-    const s = getComputedStyle(top);
     return {
       point: { x, y },
       element: {
         ...short(top),
         rect: rectOf(top),
         text: cut(ownText(top), 80),
-        styles: {
-          color: s.color,
-          backgroundColor: s.backgroundColor,
-          fontSize: s.fontSize,
-          fontWeight: s.fontWeight,
-          lineHeight: s.lineHeight,
-        },
+        styles: computedStyles(top, AT_POINT_PROPS),
       },
       stack: stack.slice(1, Math.min(limit, 6)).map(short),
       total: stack.length,
@@ -289,15 +277,16 @@ export const inspectCommands: Commands = {
     };
     const props = properties ?? DEFAULT_CHILD_PROPS;
     const all = [...parent.children].filter((c) => !isOwn(c) && !SKIP_TAGS.includes(c.tagName));
-    const shown = all.filter((c) => getComputedStyle(c).display !== 'none');
+    const styled = all.map((c) => [c, getComputedStyle(c)] as const);
+    const shown = styled.filter(([, s]) => s.display !== 'none');
     const padding = sides('padding', ps);
     const border = sides('border', ps);
     const contentLeft = pr.left + border.left + padding.left;
     const contentTop = pr.top + border.top + padding.top;
     let prev: DOMRect | null = null;
-    const children = shown.slice(0, limit).map((c) => {
+    const children = shown.slice(0, limit).map(([c, cs]) => {
       const r = c.getBoundingClientRect();
-      const cs = getComputedStyle(c);
+      const text = ownText(c);
       const gapBefore = prev
         ? {
             // the space between this child and the previous one, on each axis (negative: overlap)
@@ -313,8 +302,8 @@ export const inspectCommands: Commands = {
         gapBefore,
         margin: sides('margin', cs),
         padding: sides('padding', cs),
-        styles: Object.fromEntries(props.map((p) => [p, cs.getPropertyValue(p).trim()])),
-        ...(ownText(c) && { text: cut(ownText(c), 60) }),
+        styles: pickStyles(cs, props),
+        ...(text && { text: cut(text, 60) }),
       };
     });
     return {

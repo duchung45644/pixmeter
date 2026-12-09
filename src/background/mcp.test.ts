@@ -400,7 +400,7 @@ describe('agent turns Pixmeter on: loading, discarded and parallel tabs', () => 
   });
 });
 
-describe('cross-tab compare and screenshots of background tabs', () => {
+describe('cross-tab compare', () => {
   beforeEach(() => {
     sendMessage.mockImplementation(async (tabId, msg) => {
       const m = msg as { type: string; data: unknown[] };
@@ -441,15 +441,5 @@ describe('cross-tab compare and screenshots of background tabs', () => {
         differences: [{ property: 'color', a: 'red', b: 'blue' }],
       },
     });
-  });
-
-  it('brings a background tab to the front before a screenshot', async () => {
-    const update = vi.fn(async () => ({}));
-    browser.tabs.update = update as never;
-    await handleCall('get_screenshot', { tabId: 2 });
-    expect(update).toHaveBeenCalledWith(2, { active: true });
-    update.mockClear();
-    await handleCall('get_screenshot', { tabId: 1 }); // already on screen
-    expect(update).not.toHaveBeenCalled();
   });
 });

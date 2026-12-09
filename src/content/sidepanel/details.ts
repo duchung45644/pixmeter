@@ -312,7 +312,7 @@ function background(s: CSSStyleDeclaration): string | undefined {
 }
 
 /** The `css` map of inspectDetails (content.js:40510), defaults dropped. */
-function computedCss(s: CSSStyleDeclaration): CssMap {
+export function computedCss(s: CSSStyleDeclaration): CssMap {
   const g = (p: string) => s.getPropertyValue(p);
   const display = g('display');
   const grid = display === 'grid';

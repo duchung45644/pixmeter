@@ -93,11 +93,13 @@ export const elementCommands: Commands = {
     const el = elementOf(id, `Element ${id} not found.`);
     // sheets from another origin (a CDN) cannot be read in the page: fetch readable copies first
     const blocked = [...rulesOf(rootOf(el)).blocked];
-    if (blocked.length) await fetchCrossOrigin(blocked).catch(() => false);
-    const missing = [...rulesOf(rootOf(el)).blocked];
+    const missing =
+      blocked.length && (await fetchCrossOrigin(blocked).catch(() => false))
+        ? [...rulesOf(rootOf(el)).blocked]
+        : blocked;
     return {
       id,
-      ...matchedRulesFor(elementOf(id)),
+      ...matchedRulesFor(el),
       ...(missing.length && {
         unreadableStylesheets: missing.slice(0, 10),
         note: 'Some stylesheets could not be read (fetching them failed or is not allowed), so rules from them are missing. get_computed_styles still gives the final values.',

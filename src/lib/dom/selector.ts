@@ -119,7 +119,7 @@ export function refind(t: ElementTrace, root: ParentNode = document): Element | 
   return el;
 }
 
-const classes = (el: Element): string[] =>
+export const classes = (el: Element): string[] =>
   typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean) : [];
 
 /** Port of getDisplaySelector: `tag#id.class1.class2`. */

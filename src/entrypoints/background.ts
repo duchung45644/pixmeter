@@ -62,6 +62,19 @@ async function toggleIfAllowed(tab?: { id?: number; url?: string; discarded?: bo
   await toggleTab(tab.id).catch(() => {});
 }
 
+/** Paint time for a tab just brought forward (a hidden tab draws nothing). */
+const SHOW_TAB_MS = 300;
+
+/**
+ * captureVisibleTab grabs whichever tab is on screen: bring the asking tab forward first, so an
+ * agent working in a background tab gets its own pixels.
+ */
+async function showTab(tab?: { id?: number; active?: boolean }): Promise<void> {
+  if (tab?.id === undefined || tab.active) return;
+  await browser.tabs.update(tab.id, { active: true }).catch(() => {});
+  await new Promise((r) => setTimeout(r, SHOW_TAB_MS));
+}
+
 // All captureVisibleTab calls go through one queue spaced CAPTURE_GAP apart.
 let queue: Promise<unknown> = Promise.resolve();
 let lastCapture = -CAPTURE_GAP;
@@ -105,10 +118,11 @@ async function crop(dataUrl: string, rect: DeviceRect): Promise<string> {
 
 async function captureTab(
   rect: DeviceRect | null,
-  tab?: { windowId?: number; url?: string },
+  tab?: { id?: number; active?: boolean; windowId?: number; url?: string },
 ): Promise<CaptureResult> {
   if (!tab || !isInjectable(tab.url)) return { success: false, error: 'INVALID_URL' };
   try {
+    await showTab(tab);
     const dataUrl = await captureVisible(tab.windowId ?? browser.windows.WINDOW_ID_CURRENT);
     return { success: true, dataUrl: rect ? await crop(dataUrl, rect) : dataUrl };
   } catch {
@@ -117,10 +131,15 @@ async function captureTab(
 }
 
 /** 10.05 / 10.14: the visible tab for an agent, PNG scaled down to ≤ 2000 px (Q6 a). */
-async function captureForAi(tab?: { id?: number; windowId?: number }): Promise<AiCapture> {
+async function captureForAi(tab?: {
+  id?: number;
+  active?: boolean;
+  windowId?: number;
+}): Promise<AiCapture> {
   if (tab?.id === undefined || !(await isPixmeterTab(tab.id)))
     return { ok: false, reason: 'script_inactive' };
   try {
+    await showTab(tab);
     const dataUrl = await captureVisible(tab.windowId ?? browser.windows.WINDOW_ID_CURRENT);
     const bmp = await createImageBitmap(await (await fetch(dataUrl)).blob());
     const { width, height } = fitSize(bmp.width, bmp.height);

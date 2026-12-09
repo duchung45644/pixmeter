@@ -16,7 +16,7 @@ import {
   type Box,
 } from '../../lib/capture/shot';
 import { sendToBackground } from '../../lib/ext/messaging';
-import type { McpPayloads, ShotOptions } from '../../lib/mcp/protocol';
+import { SLOW_TIMEOUT_MS, type McpPayloads, type ShotOptions } from '../../lib/mcp/protocol';
 import { hideUi } from '../core/session';
 import { state } from '../core/state.svelte';
 import { fullPageCanvas } from '../tools/capture/fullpage';
@@ -25,6 +25,7 @@ import {
   closeCapture,
   frames,
   grabVisible,
+  setGrabSignal,
   loadImg,
   withHiddenUi,
   withUiMode,
@@ -113,44 +114,49 @@ function encode(canvas: HTMLCanvasElement): Encoded {
 
 // ---------------------------------------------------------------- capturing
 
-/** A shot of ours still running after this long is stuck (the call already timed out). */
-export const SHOT_STUCK_MS = 45_000;
-/** When our own shot started (null: none running). A user's capture sets state.capturing alone. */
-let agentShotSince: number | null = null;
+/** True while our own shot runs. A user's capture sets state.capturing alone. */
+let agentShot = false;
+const userCaptureOpen = () => state.capturing && !agentShot;
 
 /**
- * One capture at a time. A shot of ours that outlived its call is dropped, so one hang cannot block
- * every later screenshot; the user's own capture editor is closed only when asked (close_capture).
+ * One capture at a time. A shot that outlives its call (SLOW_TIMEOUT_MS) is aborted: the flag is
+ * released at once and its next grab fails, so one hang cannot block later screenshots. The user's
+ * own capture editor is closed only when asked (close_capture).
  */
 async function capturing<T>(annotations: boolean, fn: () => Promise<T>): Promise<T> {
-  if (agentShotSince !== null && Date.now() - agentShotSince > SHOT_STUCK_MS) release();
   if (state.capturing)
     return fail(
-      agentShotSince !== null
-        ? 'Another screenshot is still being taken on this tab; wait a moment and retry.'
-        : "The user's Pixmeter capture editor is open on this tab. Ask the user to close it (Esc), or call close_capture to close it, then retry.",
+      userCaptureOpen()
+        ? "The user's Pixmeter capture editor is open on this tab. Ask the user to close it (Esc), or call close_capture to close it, then retry."
+        : 'Another screenshot is still being taken on this tab; wait a moment and retry.',
     );
-  state.capturing = true;
-  const mine = Date.now();
-  agentShotSince = mine;
+  state.capturing = agentShot = true;
   setAnnotationsHidden(!annotations);
+  const ctl = new AbortController();
+  const timer = setTimeout(
+    () => ctl.abort(new Error('The screenshot took too long.')),
+    SLOW_TIMEOUT_MS,
+  );
+  const aborted = new Promise<never>((_, rej) =>
+    ctl.signal.addEventListener('abort', () => rej(ctl.signal.reason as Error)),
+  );
+  setGrabSignal(ctl.signal);
   try {
-    return await withUiMode('dock', fn); // the inspect state stays in the shot; only the dock hides
+    // the inspect state stays in the shot; only the dock hides
+    return await Promise.race([withUiMode('dock', fn), aborted]);
   } finally {
-    if (agentShotSince === mine) release();
+    clearTimeout(timer);
+    setGrabSignal(null);
+    agentShot = false;
+    setAnnotationsHidden(false);
+    state.capturing = false;
+    hideUi(null);
   }
-}
-
-function release(): void {
-  agentShotSince = null;
-  setAnnotationsHidden(false);
-  state.capturing = false;
-  hideUi(null);
 }
 
 /** Close the user's capture editor so the agent can take its shot. */
 export function closeUserCapture(): boolean {
-  if (!state.capturing || agentShotSince !== null) return false;
+  if (!userCaptureOpen()) return false;
   closeCapture();
   return true;
 }

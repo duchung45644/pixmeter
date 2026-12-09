@@ -330,13 +330,6 @@ export const SLOW_TYPES: readonly McpType[] = [
   'screenshot_at_breakpoints',
   'open_tab',
 ];
-/** Commands that grab the visible tab: the browser can only capture the tab on screen. */
-export const SHOT_TYPES: readonly McpType[] = [
-  'get_screenshot',
-  'get_full_page_screenshot',
-  'compare_screenshot',
-  'screenshot_at_breakpoints',
-];
 export const SLOW_TIMEOUT_MS = 40_000;
 export const CALL_TIMEOUT_MS = 12_000;
 

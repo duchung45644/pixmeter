@@ -105,7 +105,7 @@ describe('capture', () => {
         res,
       );
     });
-  const page = { id: 4, windowId: 1, url: 'https://example.com/' };
+  const page = { id: 4, windowId: 1, url: 'https://example.com/', active: true };
 
   it('capture_tab refuses non-injectable pages', async () => {
     start();
@@ -120,6 +120,17 @@ describe('capture', () => {
       success: false,
       error: 'CAPTURE_FAILED',
     });
+  });
+
+  it('capture_tab brings a background tab to the front first', async () => {
+    start();
+    const update = vi.spyOn(fakeBrowser.tabs, 'update').mockResolvedValue({} as never);
+    vi.spyOn(fakeBrowser.tabs, 'captureVisibleTab').mockResolvedValue('data:x' as never);
+    await call('capture_tab', [null], { ...page, active: false });
+    expect(update).toHaveBeenCalledWith(4, { active: true });
+    update.mockClear();
+    await call('capture_tab', [null], page);
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('spaces captureVisibleTab calls 550ms apart', async () => {
