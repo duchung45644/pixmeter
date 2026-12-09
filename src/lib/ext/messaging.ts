@@ -1,6 +1,6 @@
 import { browser, type Browser } from '#imports';
 import type { DeviceRect } from '../capture/capture-bg';
-import type { ElementDetails, Issue, MatchedRule } from '../element/types';
+import type { CssMap, ElementDetails, Issue, MatchedRule } from '../element/types';
 import type { HtmlChange } from '../edit/changes';
 import type { Decl } from '../edit/decls';
 import type { RuleAddress } from '../edit/rule-address';
@@ -78,9 +78,13 @@ export interface BackgroundApi {
   capture_for_ai(): AiCapture;
 }
 export interface ContentApi {
-  ping(): { active: boolean };
+  ping(): { active: boolean; title?: string; url?: string };
   toggle_script(): { active: boolean };
   /** `id` (data-sr-id-*) comes from the side panel; the keyboard command sends none. */
+  /** Side panel's "compare with another tab": computed CSS of the element a path names here. */
+  css_of(
+    selector: string,
+  ): { css: CssMap; before?: CssMap; after?: CssMap } | { error: 'not_found' };
   select_parent(id?: string): void;
   select_child(id?: string): void;
   /** Panel → page (legacy `editor` / `script` targets). Sends page_data + selection back (9.38). */

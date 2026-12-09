@@ -236,3 +236,14 @@ it('a responsive frame the panel follows answers with its own page data and SEO 
     state.inFrame = false;
   }
 });
+
+it('css_of finds the element a path names, through shadow roots, or says not_found', async () => {
+  const host = document.body.appendChild(document.createElement('x-card'));
+  host.id = 'card';
+  const inner = host.attachShadow({ mode: 'open' }).appendChild(document.createElement('b'));
+  inner.style.color = 'rgb(1, 2, 3)';
+  const r = await sidePanelHandlers.css_of!('#card >>> b', {});
+  expect(r).toMatchObject({ css: { color: 'rgb(1, 2, 3)' } });
+  expect(await sidePanelHandlers.css_of!('#nope', {})).toEqual({ error: 'not_found' });
+  expect(await sidePanelHandlers.css_of!('##bad', {})).toEqual({ error: 'not_found' });
+});

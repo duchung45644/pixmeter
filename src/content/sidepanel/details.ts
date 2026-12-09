@@ -383,6 +383,19 @@ function pseudoDiff(s: CSSStyleDeclaration, ps: CSSStyleDeclaration): CssMap {
 
 const hasContent = (c: string) => !!c && c !== 'none' && c !== '""' && c !== 'normal';
 
+/** ::before / ::after props that differ from the element's, for the ones drawn. */
+export function pseudoCssOf(
+  el: Element,
+  s = getComputedStyle(el),
+): { before?: CssMap; after?: CssMap } {
+  const out: { before?: CssMap; after?: CssMap } = {};
+  for (const k of ['before', 'after'] as const) {
+    const ps = getComputedStyle(el, `::${k}`);
+    if (hasContent(ps.getPropertyValue('content'))) out[k] = pseudoDiff(s, ps);
+  }
+  return out;
+}
+
 /** Parent across slots / shadow hosts (legacy `ie`, content.js:1520). */
 function parentAcross(el: Element): Element | null {
   const slot = el.assignedSlot;
@@ -429,10 +442,7 @@ export function collectElementDetails(
     css,
     skippedCrossOriginCount: skippedCrossOriginCount(el),
   };
-  const before = getComputedStyle(el, '::before');
-  const after = getComputedStyle(el, '::after');
-  if (hasContent(before.getPropertyValue('content'))) details.before = pseudoDiff(s, before);
-  if (hasContent(after.getPropertyValue('content'))) details.after = pseudoDiff(s, after);
+  Object.assign(details, pseudoCssOf(el, s));
   if (details.textContent === undefined) delete details.textContent;
   return details;
 }

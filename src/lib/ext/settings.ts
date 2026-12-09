@@ -95,6 +95,8 @@ export const SECTION_IDS = [
   'seoIssues',
   'cssRules',
   'cssVariables',
+  'pseudo',
+  'compareTab',
 ] as const;
 export type SectionId = (typeof SECTION_IDS)[number];
 export interface SidePanelPrefs {

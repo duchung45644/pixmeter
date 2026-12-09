@@ -43,7 +43,7 @@ export default defineContentScript({
       ...editHandlers,
       ...mcpHandlers,
       ...mcpDockHandlers,
-      ping: () => ({ active: state.active }),
+      ping: () => ({ active: state.active, title: document.title, url: location.href }),
       start_frame_mode: () => {
         if (isResponsiveFrame()) startFrameMode();
       },

@@ -21,7 +21,7 @@ import { onStop, sessionSignal } from '../core/session';
 import { requestPaint } from '../core/overlay';
 import { state } from '../core/state.svelte';
 import { hideFloatingPanel, selectChild, selectElement, selectParent } from '../tools/inspector';
-import { collectElementDetails, styleMap } from './details';
+import { collectElementDetails, cssOf, pseudoCssOf, styleMap } from './details';
 import {
   canHighlight,
   clearHighlights,
@@ -169,7 +169,29 @@ function forgetSelection(): void {
 }
 
 /** ContentApi handlers the panel uses, merged into the entrypoint's table. */
+/** Element a fullPath names (shadow hosts joined with ` >>> `), or null. */
+export function byPath(path: string): Element | null {
+  let root: Document | ShadowRoot = document;
+  const parts = path.split(' >>> ');
+  for (const [n, part] of parts.entries()) {
+    let el: Element | null;
+    try {
+      el = root.querySelector(part.trim());
+    } catch {
+      return null;
+    }
+    if (!el || n === parts.length - 1) return el;
+    if (!el.shadowRoot) return null;
+    root = el.shadowRoot;
+  }
+  return null;
+}
+
 export const sidePanelHandlers: Handlers<ContentApi> = {
+  css_of(selector) {
+    const el = byPath(selector);
+    return el ? { css: cssOf(el), ...pseudoCssOf(el) } : { error: 'not_found' };
+  },
   select_parent: (id) => withId(typeof id === 'string' ? id : undefined, selectParent),
   select_child: (id) => withId(typeof id === 'string' ? id : undefined, selectChild),
   highlight_hovered(id) {

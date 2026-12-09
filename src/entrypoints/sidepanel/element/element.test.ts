@@ -210,3 +210,43 @@ it('Box Model stays open and the toolbar comes first, then the element with its 
   expect(first.hasAttribute('data-edit-toolbar')).toBe(true);
   expect(first.nextElementSibling!.querySelector('[data-parent]')).not.toBeNull();
 });
+
+it('shows ::before / ::after size, position and colours', () => {
+  show({
+    ...sampleElement(),
+    after: {
+      content: '""',
+      width: '64px',
+      height: '2px',
+      position: 'absolute',
+      bottom: '0px',
+      background: 'rgb(0, 82, 204) none repeat scroll 0% 0%',
+    },
+  });
+  const p = $('[data-pseudo="::after"]');
+  expect(p.textContent).toContain('64px × 2px');
+  expect(p.textContent).toContain('absolute · bottom 0px');
+  expect(p.querySelector('[style*="background"]')).not.toBeNull();
+  expect(document.querySelector('[data-pseudo="::before"]')).toBeNull();
+});
+
+it('compares the element with the same path in another tab', async () => {
+  const other = await fakeBrowser.tabs.create({ url: 'https://prod.example' });
+  vi.mocked(fakeBrowser.tabs.sendMessage).mockImplementation((async (t: number, m: unknown) => {
+    const p = m as { type: string };
+    if (t !== other.id) return undefined;
+    if (p.type === 'ping') return { active: true, title: 'Prod', url: 'https://prod.example/' };
+    if (p.type === 'css_of') {
+      const s = sampleElement();
+      return { css: { ...s.css, color: 'rgb(9, 9, 9)' }, before: s.before, after: s.after };
+    }
+  }) as never);
+  show();
+  expect(types('page')).not.toContain('ping'); // no tab is asked until the user opens the compare
+  $<HTMLButtonElement>('[data-compare-start]').click();
+  await new Promise((r) => setTimeout(r, 0));
+  flushSync();
+  expect($('[data-compare] option').textContent).toContain('Prod — prod.example');
+  const rows = document.querySelectorAll('[data-diff]');
+  expect([...rows].map((r) => r.getAttribute('data-diff'))).toEqual(['color']);
+});

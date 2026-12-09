@@ -198,7 +198,20 @@
     "copied": "Copied",
     "previous": "Previous",
     "next": "Next",
-    "noMatchedRules": "/* No matched rules found */"
+    "noMatchedRules": "/* No matched rules found */",
+    "pseudoElements": "Pseudo-elements",
+    "pseudoSize": "Size",
+    "pseudoPosition": "Position",
+    "pseudoBackground": "Background",
+    "compareTab": "Compare with another tab",
+    "compareChooseTab": "Choose a tab…",
+    "compareNoTabs": "No other tab has Pixmeter on. Turn it on in the tab to compare with.",
+    "compareInactive": "Pixmeter is not on in that tab. Turn it on there and try again.",
+    "compareNotFound": "No element in that tab matches this selector.",
+    "compareSame": "No differences.",
+    "compareThis": "This tab",
+    "compareOther": "Other tab",
+    "compareRun": "Compare"
   },
   "dialog": {
     "ok": "OK",

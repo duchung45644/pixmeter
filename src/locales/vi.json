@@ -198,7 +198,20 @@
     "copied": "Đã sao chép",
     "previous": "Trước",
     "next": "Sau",
-    "noMatchedRules": "/* Không tìm thấy rule nào khớp */"
+    "noMatchedRules": "/* Không tìm thấy rule nào khớp */",
+    "pseudoElements": "Phần tử giả",
+    "pseudoSize": "Kích thước",
+    "pseudoPosition": "Vị trí",
+    "pseudoBackground": "Nền",
+    "compareTab": "So với tab khác",
+    "compareChooseTab": "Chọn tab…",
+    "compareNoTabs": "Chưa tab nào khác bật Pixmeter. Bật nó ở tab cần so rồi thử lại.",
+    "compareInactive": "Pixmeter chưa bật ở tab đó. Bật lên rồi thử lại.",
+    "compareNotFound": "Không có phần tử nào ở tab đó khớp selector này.",
+    "compareSame": "Không có khác biệt.",
+    "compareThis": "Tab này",
+    "compareOther": "Tab kia",
+    "compareRun": "So sánh"
   },
   "dialog": {
     "ok": "OK",
