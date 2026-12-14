@@ -8,7 +8,7 @@ import type { McpAnnotation, McpPoint } from '../../lib/mcp/protocol';
 import { ownNodes } from '../core/events';
 import { onStop } from '../core/session';
 import { elementOf, fail, type Commands } from './command';
-import { distanceBetween } from './measure';
+import { distanceBetween } from '../../lib/dom/geometry';
 
 const NS = 'http://www.w3.org/2000/svg';
 const FONT = '11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';

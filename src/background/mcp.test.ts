@@ -449,7 +449,7 @@ describe('set_overlay from a capture', () => {
     const calls: { tabId: number; type: string; data: unknown[] }[] = [];
     sendMessage.mockImplementation(async (tabId, msg) => {
       const m = msg as { type: string; data: unknown[] };
-      calls.push({ tabId, type: m.type, data: m.data });
+      calls.push({ tabId: tabId as number, type: m.type, data: m.data });
       if (m.type === 'ping') return { active: true };
       if (m.type === 'mcp_capture')
         return {

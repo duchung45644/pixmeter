@@ -1,3 +1,4 @@
+import { isShown } from '../../lib/dom/dom';
 import { hexOf } from '../../lib/element/style';
 import { addPainter, drawBoxes, requestPaint } from '../core/overlay';
 
@@ -31,12 +32,7 @@ const SKIP = ['meta', 'link', 'script', 'style', 'title', 'base', 'head'];
 
 /** Port of canElementBeHighlighted (content.js:44371). */
 export function canHighlight(el: Element): boolean {
-  if (!el.isConnected || SKIP.includes(el.tagName.toLowerCase())) return false;
-  const s = getComputedStyle(el);
-  if (s.display === 'none' || s.visibility === 'hidden' || parseFloat(s.opacity) === 0)
-    return false;
-  const r = el.getBoundingClientRect();
-  return r.width !== 0 || r.height !== 0;
+  return !SKIP.includes(el.tagName.toLowerCase()) && isShown(el);
 }
 
 type StyleMap = ReadonlyMap<Element, { colors: Set<string>; typographyKey?: string }>;

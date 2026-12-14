@@ -6,6 +6,7 @@ import { isLargeText, roundRatio } from '../../lib/dom/a11y';
 import { suggestForeground } from '../../lib/style/contrast-fix';
 import { contrastRatio, parseColor, toHex, wcagLevel } from '../../lib/style/color';
 import { backgroundOf } from '../core/contrast';
+import { distanceBetween } from '../../lib/dom/geometry';
 import { buildElementSummary } from './ai-data';
 import { elementOf, fail, type Commands } from './command';
 import { elementId } from '../sidepanel/bridge.svelte';
@@ -17,37 +18,6 @@ const box = (r: DOMRect) => ({
   width: px(r.width),
   height: px(r.height),
 });
-
-/**
- * Space between two boxes. Apart: the horizontal and vertical gaps (0 when they overlap on that
- * axis). One inside the other: the inset of the inner box from each edge of the outer one.
- */
-export function distanceBetween(a: DOMRect, b: DOMRect) {
-  const contains = (o: DOMRect, i: DOMRect) =>
-    i.left >= o.left && i.right <= o.right && i.top >= o.top && i.bottom <= o.bottom;
-  const inset = (o: DOMRect, i: DOMRect) => ({
-    top: px(i.top - o.top),
-    right: px(o.right - i.right),
-    bottom: px(o.bottom - i.bottom),
-    left: px(i.left - o.left),
-  });
-  if (contains(b, a)) return { relation: 'inside', insets: inset(b, a) } as const;
-  if (contains(a, b)) return { relation: 'contains', insets: inset(a, b) } as const;
-  const horizontal = Math.max(0, b.left - a.right, a.left - b.right);
-  const vertical = Math.max(0, b.top - a.bottom, a.top - b.bottom);
-  return {
-    relation: horizontal || vertical ? 'apart' : 'overlapping',
-    // where the other element sits, seen from the first
-    direction:
-      [
-        vertical && (b.top >= a.bottom ? 'below' : 'above'),
-        horizontal && (b.left >= a.right ? 'right' : 'left'),
-      ]
-        .filter(Boolean)
-        .join('-') || null,
-    gap: { horizontal: px(horizontal), vertical: px(vertical) },
-  } as const;
-}
 
 const summary = (el: Element) => buildElementSummary(el, elementId);
 

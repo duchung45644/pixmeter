@@ -1,5 +1,5 @@
 import type { i18n } from '#i18n';
-import { isRendered, queryAllDeep, isOwnHost } from '../dom/dom';
+import { isShown, queryAllDeep, isOwnHost } from '../dom/dom';
 
 /** Port of findElement (legacy-src/content.js:38503): document, then each open shadow root. */
 export function findAll(
@@ -18,24 +18,7 @@ export function findAll(
 }
 
 /** Port of isElementVisible (legacy-src/content.js:44420). */
-export function isVisible(el: Element): boolean {
-  if (!el.isConnected) return false;
-  let top: Element = el;
-  for (let r = top.getRootNode(); r instanceof ShadowRoot; r = top.getRootNode()) top = r.host;
-  if (!document.body.contains(top)) return false;
-  const cs = getComputedStyle(el);
-  if (
-    top === el &&
-    (el as HTMLElement).offsetParent === null &&
-    el.localName !== 'body' &&
-    cs.position !== 'fixed' &&
-    cs.position !== 'sticky'
-  )
-    return false;
-  if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0)
-    return false;
-  return isRendered(el);
-}
+export const isVisible = (el: Element): boolean => isShown(el);
 
 /** Port of updateFindTitle (legacy-src/content.js:38901). */
 export function findTitle(index: number, count: number, hidden: number, t: typeof i18n.t): string {

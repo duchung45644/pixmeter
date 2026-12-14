@@ -9,13 +9,46 @@ export function sizeLabels(r: Rect): { width: Pt; height: Pt } {
   };
 }
 
+const r2 = (n: number) => Math.round(n * 100) / 100;
+/** The four edges of a box (DOMRect works too). */
+const edges = (r: Rect) => ({ l: r.x, t: r.y, r: r.x + r.width, b: r.y + r.height });
+
+/**
+ * Space between two boxes, as numbers (MCP measure_distance; the Distance tool draws the same
+ * edges with gapLines). Apart: the horizontal and vertical gaps (0 when they overlap on that
+ * axis). One inside the other: the inset of the inner box from each edge of the outer one.
+ */
+export function distanceBetween(ra: Rect, rb: Rect) {
+  const a = edges(ra);
+  const b = edges(rb);
+  const contains = (o: typeof a, i: typeof a) =>
+    i.l >= o.l && i.r <= o.r && i.t >= o.t && i.b <= o.b;
+  const inset = (o: typeof a, i: typeof a) => ({
+    top: r2(i.t - o.t),
+    right: r2(o.r - i.r),
+    bottom: r2(o.b - i.b),
+    left: r2(i.l - o.l),
+  });
+  if (contains(b, a)) return { relation: 'inside', insets: inset(b, a) } as const;
+  if (contains(a, b)) return { relation: 'contains', insets: inset(a, b) } as const;
+  const horizontal = Math.max(0, b.l - a.r, a.l - b.r);
+  const vertical = Math.max(0, b.t - a.b, a.t - b.b);
+  return {
+    relation: horizontal || vertical ? 'apart' : 'overlapping',
+    // where the other box sits, seen from the first
+    direction:
+      [vertical && (b.t >= a.b ? 'below' : 'above'), horizontal && (b.l >= a.r ? 'right' : 'left')]
+        .filter(Boolean)
+        .join('-') || null,
+    gap: { horizontal: r2(horizontal), vertical: r2(vertical) },
+  } as const;
+}
+
 // Port of legacy drawAllMeasurementLines (content.js:45001): a = selected, b = hovered.
 // Non-overlapping sides measure a's facing edge to b's; overlapping sides measure edge to edge.
 export function gapLines(a: Rect, b: Rect): Line[] {
-  const aR = a.x + a.width,
-    aB = a.y + a.height,
-    bR = b.x + b.width,
-    bB = b.y + b.height;
+  const { r: aR, b: aB } = edges(a);
+  const { r: bR, b: bB } = edges(b);
   const cx = a.x + a.width / 2,
     cy = a.y + a.height / 2;
   const overlap = aR > b.x && a.x < bR && aB > b.y && a.y < bB;

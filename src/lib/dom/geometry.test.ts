@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gapLines, placeNear, popoverLeft, sizeLabels } from './geometry';
+import { distanceBetween, gapLines, placeNear, popoverLeft, sizeLabels } from './geometry';
 
 describe('sizeLabels', () => {
   it('anchors width top-center and height right-middle', () => {
@@ -47,4 +47,16 @@ describe('popoverLeft', () => {
     expect(popoverLeft({ x: 250, y: 0, width: 26, height: 26 }, dock, 100)).toBe(163);
     expect(popoverLeft({ x: 430, y: 0, width: 26, height: 26 }, dock, 200)).toBe(200);
   });
+});
+
+it('the Distance tool and the agent measure the same gaps', () => {
+  const a = { x: 0, y: 0, width: 100, height: 50 };
+  const b = { x: 130, y: 74, width: 40, height: 20 };
+  const d = distanceBetween(a, b);
+  expect(d).toMatchObject({ relation: 'apart', gap: { horizontal: 30, vertical: 24 } });
+  expect(
+    gapLines(a, b)
+      .map((l) => l.value)
+      .sort(),
+  ).toEqual([24, 30]);
 });

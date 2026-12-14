@@ -9,7 +9,7 @@ import { groupOffenders, px as parsePx } from '../../lib/mcp/spacing';
 import { elementId } from '../sidepanel/bridge.svelte';
 import { buildElementSummary } from './ai-data';
 import { elementOf, type Commands } from './command';
-import { distanceBetween } from './measure';
+import { distanceBetween } from '../../lib/dom/geometry';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;

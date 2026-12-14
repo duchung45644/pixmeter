@@ -10,6 +10,24 @@ export function isRendered(el: Element): boolean {
   return r.width > 0 || r.height > 0;
 }
 
+/** Clipped down to nothing: the usual screen-reader-only pattern. */
+const CLIPPED_AWAY = /inset\(50%|rect\(0(px)?,? ?0(px)?,? ?0(px)?,? ?0(px)?\)/;
+
+/**
+ * Shown on the page: rendered with a box (so no hidden ancestor) and not hidden by its own
+ * display, visibility or opacity. `strict` also drops boxes under 2×2 px and screen-reader-only
+ * copies clipped to nothing. One rule for the Find tool, the side panel highlights and the agent.
+ */
+export function isShown(el: Element, { strict = false } = {}): boolean {
+  if (!isRendered(el)) return false;
+  const s = getComputedStyle(el);
+  if (s.display === 'none' || s.visibility === 'hidden' || parseFloat(s.opacity) === 0)
+    return false;
+  if (!strict) return true;
+  const r = el.getBoundingClientRect();
+  return r.width >= 2 && r.height >= 2 && !CLIPPED_AWAY.test(s.clipPath || s.clip || '');
+}
+
 /** Puts an attribute back to a saved value; null removes it. */
 export const restoreAttr = (el: Element, name: string, v: string | null) =>
   v === null ? el.removeAttribute(name) : el.setAttribute(name, v);

@@ -2,7 +2,7 @@
  * Finding and waiting for the agent (MCP find_by_text, scroll_into_view, wait_for): locate an
  * element by what the user reads, bring it on screen, and let the page settle before measuring.
  */
-import { isOwnHost, queryAllDeep, SKIP_TAGS } from '../../lib/dom/dom';
+import { isOwnHost, isShown, queryAllDeep, SKIP_TAGS } from '../../lib/dom/dom';
 import { displaySelector } from '../../lib/dom/selector';
 import { elementId } from '../sidepanel/bridge.svelte';
 import { ownText } from './ai-data';
@@ -78,7 +78,7 @@ export function findByText(
   }
   let hiddenSkipped = 0;
   if (visibleOnly) {
-    const shown = hits.filter((h) => seen(elementOf(h.id)));
+    const shown = hits.filter((h) => isShown(elementOf(h.id), { strict: true }));
     hiddenSkipped = hits.length - shown.length;
     hits = shown;
   }
@@ -92,24 +92,6 @@ export function findByText(
     }),
   };
 }
-
-/** Shown on the page with a usable size (screen-reader-only and collapsed copies are not). */
-function seen(el: Element): boolean {
-  const r = el.getBoundingClientRect();
-  if (r.width < 2 || r.height < 2) return false;
-  const s = getComputedStyle(el);
-  if (s.visibility === 'hidden' || s.display === 'none' || s.opacity === '0') return false;
-  const clip = s.clipPath || s.clip;
-  return !/inset\(50%|rect\(0(px)?,? ?0(px)?,? ?0(px)?,? ?0(px)?\)/.test(clip);
-}
-
-const visible = (el: Element) => {
-  if (!el.isConnected) return false;
-  const r = el.getBoundingClientRect();
-  if (!(r.width > 0 || r.height > 0)) return false;
-  const s = getComputedStyle(el);
-  return s.visibility !== 'hidden' && s.display !== 'none';
-};
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -151,11 +133,11 @@ export const locateCommands: Commands = {
         case 'attached':
           return m.length ? m : null;
         case 'visible': {
-          const v = m.filter(visible);
+          const v = m.filter((e) => isShown(e));
           return v.length ? v : null;
         }
         case 'hidden':
-          return m.every((e) => !visible(e)) ? [] : null;
+          return m.every((e) => !isShown(e)) ? [] : null;
         case 'detached':
           return m.length ? null : [];
       }

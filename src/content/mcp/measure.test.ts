@@ -3,7 +3,7 @@ import { layer } from '../core/overlay';
 import { sessionSignal, stopSession } from '../core/session';
 import { state } from '../core/state.svelte';
 import { elementId, initSidePanelBridge } from '../sidepanel/bridge.svelte';
-import { distanceBetween } from './measure';
+import { distanceBetween } from '../../lib/dom/geometry';
 import { runMcp } from '.';
 
 vi.mock('../../lib/ext/messaging', async (orig) => ({
