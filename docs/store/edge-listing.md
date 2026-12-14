@@ -25,7 +25,8 @@ Pixmeter puts a full inspection and design toolkit on any web page. No DevTools 
 Inspect
 • Hover to see size, padding, margin, font, colors and contrast
 • Distances between elements, X-Ray outlines, find elements by selector or text
-• Side panel with box model, matched CSS rules, fonts, colors, assets and page info
+• Side panel with box model, matched CSS rules, ::before / ::after, fonts, colors, assets and page info
+• Compare an element with the same element in another tab (local vs production) and see only what differs
 
 Measure and align
 • Rulers with draggable guides, measure tool, layout grid overlay
@@ -42,7 +43,7 @@ Check quality
 
 Responsive and capture
 • Preview several device sizes side by side, with synced scroll
-• Screenshots of the view, an element, or the full page
+• Screenshots of the view, an area or an element, with a markup editor
 
 For AI agents
 • Optional local MCP server lets coding agents (Claude Code, Cursor…) inspect, edit and capture the page you are on
@@ -68,7 +69,8 @@ Pixmeter mang cả bộ công cụ kiểm tra và thiết kế lên mọi trang 
 Kiểm tra
 • Rê chuột để xem kích thước, padding, margin, font, màu và độ tương phản
 • Khoảng cách giữa các phần tử, X-Ray, tìm phần tử theo selector hoặc nội dung
-• Side panel với box model, rule CSS khớp, font, màu, tài nguyên và thông tin trang
+• Side panel với box model, rule CSS khớp, ::before / ::after, font, màu, tài nguyên và thông tin trang
+• So một phần tử với chính nó ở tab khác (local với production) và chỉ xem chỗ khác nhau
 
 Đo và căn chỉnh
 • Thước kèm đường gióng kéo được, công cụ đo, lưới layout
@@ -85,7 +87,7 @@ Kiểm tra chất lượng
 
 Responsive và chụp ảnh
 • Xem nhiều kích thước thiết bị cạnh nhau, cuộn đồng bộ
-• Chụp màn hình khung nhìn, một phần tử hoặc cả trang
+• Chụp màn hình khung nhìn, một vùng hoặc một phần tử, kèm trình vẽ chú thích
 
 Cho AI agent
 • MCP server chạy trên máy (tuỳ chọn) cho phép agent lập trình (Claude Code, Cursor…) kiểm tra, sửa và chụp trang bạn đang mở
@@ -100,4 +102,14 @@ Riêng tư: không theo dõi, không tài khoản, không dữ liệu nào rời
 
 ## Ghi chú cho người kiểm duyệt (Notes for certification)
 
-Pixmeter has no content scripts in the manifest; it is injected with `scripting.executeScript` only when the user clicks the toolbar button on a tab. To test: open any page, click the Pixmeter icon, a dock appears at the bottom; press 1 to inspect, hover elements. The `debugger` permission is used only for full-page screenshots (Capture → Full page) and is detached immediately. The MCP feature is optional, off by default, and only connects to a server on 127.0.0.1 that the user starts, authenticated with a pairing token and the extension origin. Version 1.1.0 adds agent page interaction (click, type, scroll) over that same local channel, and a settings switch, off by default, that lets the agent turn Pixmeter on in a tab; turning the switch on requests the optional `<all_urls>` host permission at that moment. No new install-time permissions.
+No account or credentials are needed.
+
+How to test: open any web page, click the Pixmeter toolbar icon (or press Ctrl+Shift+F). A dock appears at the bottom of the page. Press 1 for the inspector and hover elements to see size, spacing, fonts and colors; click an element to select it. Press 0 to open the side panel (box model, CSS rules, ::before / ::after, "Compare with another tab"). Other tools are on the dock and in Ctrl+K.
+
+Pixmeter has no content scripts in the manifest; it is injected with scripting.executeScript only when the user clicks the toolbar icon or the context menu entry on a tab.
+
+Changes in 1.4.0: the debugger permission has been removed, together with the full-page screenshot that used it. New: a pseudo-element section and a "compare with another tab" section in the side panel.
+
+AI-agent connection (MCP): optional and off by default. It only connects to a server on 127.0.0.1 that the user starts on their own machine (npm package @pixmeter/mcp-server), authenticated with a pairing token and the extension origin. The alarms permission only retries this local connection while the service worker is suspended. A settings switch, off by default, lets the agent turn Pixmeter on in a tab; turning it on requests the optional <all_urls> host permission at that moment. The extension can be fully tested without the MCP server.
+
+No remote code, no analytics, no data leaves the browser.

@@ -163,6 +163,9 @@ The server offers one tool per command, plus `ping`. Every command except `list_
 | `drag_element`              | Drags an element to another element or point                                                  |
 | `close_capture`             | Closes the user's capture editor when it blocks a screenshot                                  |
 | `measure_children`          | An element's layout and each direct child's size, spacing and styles in one call              |
+| `get_overlay`               | The design images in the Overlay tool, with their position and size                           |
+| `set_overlay`               | Put a mockup over the page at 1 design px = 1 CSS px, or move an overlay image                |
+| `compare_overlay`           | Compare the page with the overlay: the differing regions, their element, shift and colours    |
 
 The full payload of each command is in `docs/mcp-protocol.md` in the repository.
 

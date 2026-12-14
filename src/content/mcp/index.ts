@@ -19,9 +19,10 @@ import { inspectCommands } from './inspect';
 import { interactCommands } from './interact';
 import { locateCommands } from './locate';
 import { measureCommands } from './measure';
+import { overlayCommands } from './overlay';
 import { pageCommands } from './page';
 import { responsiveCommands } from './responsive';
-import { shotCommands } from './shot';
+import { keptCapture, shotCommands } from './shot';
 import { spacingCommands } from './spacing';
 
 const COMMANDS: Commands = {
@@ -37,6 +38,7 @@ const COMMANDS: Commands = {
   ...shotCommands,
   ...inspectCommands,
   ...breakpointCommands,
+  ...overlayCommands,
 };
 
 /** Top page only (Ig + the screenshots and the annotation overlay, which belong to the whole tab). */
@@ -45,6 +47,7 @@ const TOP_ONLY = new Set<string>([
   ...Object.keys(shotCommands),
   ...Object.keys(annotateCommands),
   ...Object.keys(breakpointCommands),
+  ...Object.keys(overlayCommands),
 ]);
 /** Page-level commands (Ag): always the top page, even when responsive. */
 const PAGE_LEVEL = new Set<string>([
@@ -139,5 +142,9 @@ export const mcpHandlers: Handlers<ContentApi> = {
     // the top frame answers; responsive frames get theirs from the shell (frameMcpCall)
     if (window !== window.top || state.inFrame) return { ok: false, error: ERR.pageInactive };
     return runMcp(type, payload);
+  },
+  mcp_capture(id, sender) {
+    if (!fromBackground(sender) || window !== window.top || state.inFrame) return null;
+    return keptCapture(id);
   },
 };

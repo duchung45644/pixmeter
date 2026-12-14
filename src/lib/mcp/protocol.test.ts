@@ -25,7 +25,7 @@ const ruleRef = { stylesheet: 'a.css', selector: '.x', wrappers: [], occ: 0, sco
 
 describe('commands', () => {
   it('has the 47 legacy names first, then the agent-control and measuring commands', () => {
-    expect(MCP_TYPES).toHaveLength(75);
+    expect(MCP_TYPES).toHaveLength(78);
     expect(MCP_TYPES.slice(0, 47)).toEqual(LEGACY_10_15);
     expect(MCP_TYPES.slice(47)).toEqual([
       'enable_tab',
@@ -56,6 +56,9 @@ describe('commands', () => {
       'drag_element',
       'close_capture',
       'measure_children',
+      'get_overlay',
+      'set_overlay',
+      'compare_overlay',
     ]);
     expect(isMcpType('get_page_info')).toBe(true);
     expect(isMcpType('toString')).toBe(false);
@@ -318,6 +321,27 @@ describe('validateCall', () => {
     expect(
       ok(Array.from({ length: 101 }, () => ({ type: 'label', text: 'x', at: { x: 0, y: 0 } }))).ok,
     ).toBe(false);
+  });
+  it('checks set_overlay and compare_overlay', () => {
+    const s = (extra: object) => validateCall('set_overlay', { tabId: 1, ...extra });
+    expect(s({ referenceDataUrl: 'data:image/png;base64,AA', x: 0, y: 120 })).toMatchObject({
+      ok: true,
+      payload: { x: 0, y: 120 },
+    });
+    expect(s({ referenceDataUrl: 'data:text/html;base64,AA' }).ok).toBe(false);
+    expect(s({ elementId: 'v-a', x: 1 }).ok).toBe(false);
+    expect(s({ scale: 0 }).ok).toBe(false);
+    expect(s({ mode: 'blur' }).ok).toBe(false);
+    expect(validateCall('compare_overlay', { tabId: 1 })).toMatchObject({
+      ok: true,
+      payload: {
+        threshold: 0.1,
+        minPixels: 16,
+        limit: 15,
+        diffImage: false,
+      },
+    });
+    expect(validateCall('compare_overlay', { tabId: 1, threshold: 3 }).ok).toBe(false);
   });
   it('checks compare_screenshot', () => {
     const v = (extra: object) => validateCall('compare_screenshot', { tabId: 1, ...extra });

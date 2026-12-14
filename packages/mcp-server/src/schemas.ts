@@ -712,6 +712,58 @@ const SPECS: Record<McpType, Spec> = {
     },
     ['elementId'],
   ],
+  get_overlay: [
+    'The design images in the Overlay tool (placed by the user or by set_overlay): index, position on the page, size in CSS px, ' +
+      'natural size, scale, opacity and blend mode. Use it to see the mockup the user is comparing against before calling compare_overlay.',
+  ],
+  set_overlay: [
+    'Put a design mockup over the page, or move an existing overlay image (index). referencePath adds a new image (PNG, JPEG or WebP ' +
+      'under 600 KB) at the page top-left, at 1 design px = 1 CSS px (a full-width @2x export shows at 50%). captureId adds an earlier ' +
+      'get_screenshot (from another tab with captureTabId), placed where it was taken at its CSS size. Place it with x / y (page px) ' +
+      "or elementId (that element's top-left). The result has sizes: design and viewport widths and the device pixel ratio.",
+    {
+      referencePath: str(
+        4096,
+        'Local path of the mockup image (PNG, JPEG or WebP, under 600 KB). Adds a new overlay image.',
+      ),
+      captureId: str(
+        LIMITS.captureId,
+        'Add an earlier capture (get_screenshot) as an overlay image.',
+      ),
+      captureTabId: int('Tab the capture was taken in (default: this tab).'),
+      index: int('Overlay image to change (from get_overlay; default: the selected one).'),
+      elementId: elementIdS('Align the image top-left with this element.'),
+      x: num('Left edge in page CSS px.'),
+      y: num('Top edge in page CSS px.'),
+      scale: num(
+        'Percent of the natural size, 2–400 (100: 1 image px = 1 CSS px; 50 for @2x exports).',
+      ),
+      opacity: num('0–100 (default 50).'),
+      mode: {
+        type: 'string',
+        enum: ['normal', 'difference', 'onion'],
+        description: 'How the user sees it.',
+      },
+      visible: { type: 'boolean', description: 'Show or hide the image.' },
+    },
+  ],
+  compare_overlay: [
+    "Compare the page with an overlay image pixel by pixel, at the overlay's own place and scale (no stretching). Returns " +
+      'diffPercent, sizes (design vs viewport width) and the regions that differ, largest first, each with its viewport rect, the ' +
+      'element there, bestShift {x, y, explains} (the move within ±8 px that lines that content up best, and how much of the ' +
+      'difference it removes) and colors {page, design}. Data only: decide yourself what to change. Only the part of the design ' +
+      'on screen is compared; scroll and call again for the rest.',
+    {
+      index: int('Overlay image (default: the selected one).'),
+      threshold: num('Per-pixel colour tolerance, 0–1 (default 0.1).'),
+      minPixels: num('Ignore regions with fewer different pixels (default 16: anti-aliasing).'),
+      limit: num('Most regions to return (default 15, max 50).'),
+      diffImage: {
+        type: 'boolean',
+        description: 'Also return an image: the design faded, differences in red (default false).',
+      },
+    },
+  ],
 };
 
 const NO_TAB: readonly string[] = TABLESS_TYPES;

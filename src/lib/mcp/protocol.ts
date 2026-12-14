@@ -302,6 +302,9 @@ export const MCP_TYPES = [
   'drag_element',
   'close_capture',
   'measure_children',
+  'get_overlay',
+  'set_overlay',
+  'compare_overlay',
 ] as const;
 export type McpType = (typeof MCP_TYPES)[number];
 export const isMcpType = (v: unknown): v is McpType =>
@@ -327,6 +330,7 @@ export const SLOW_TYPES: readonly McpType[] = [
   'wait_for',
   'screenshot_at_breakpoints',
   'open_tab',
+  'compare_overlay',
 ];
 export const SLOW_TIMEOUT_MS = 40_000;
 export const CALL_TIMEOUT_MS = 12_000;
@@ -626,6 +630,28 @@ export interface McpPayloads {
   drag_element: El & InFrame & { toElementId?: string; to?: McpPoint; steps: number };
   close_capture: Tab;
   measure_children: El & InFrame & { properties?: string[]; limit: number };
+  get_overlay: Tab;
+  set_overlay: Tab & {
+    referenceDataUrl?: string;
+    /** An earlier get_screenshot / compare capture, from this tab or captureTabId. */
+    captureId?: string;
+    captureTabId?: number;
+    index?: number;
+    elementId?: string;
+    x?: number;
+    y?: number;
+    scale?: number;
+    opacity?: number;
+    mode?: 'normal' | 'difference' | 'onion';
+    visible?: boolean;
+  };
+  compare_overlay: Tab & {
+    index?: number;
+    threshold: number;
+    minPixels: number;
+    limit: number;
+    diffImage: boolean;
+  };
 }
 /** Commands that run in a tab (all but the background ones). */
 export type McpPageType = Exclude<McpType, (typeof BACKGROUND_TYPES)[number]>;
@@ -1089,6 +1115,61 @@ const RULES: { [K in McpType]: (r: Reader, p: Record<string, unknown>, t: K) => 
   },
   clear_annotations: tab,
   close_capture: tab,
+  get_overlay: tab,
+  set_overlay(r, p, t) {
+    const referenceDataUrl = r.optStr('referenceDataUrl', LIMITS.referenceDataUrl);
+    if (referenceDataUrl && !/^data:image\/(png|jpeg|webp);base64,/.test(referenceDataUrl))
+      return bad(`${t} reference image must be a PNG, JPEG or WebP data URL.`);
+    const captureId = r.optStr('captureId', LIMITS.captureId);
+    const captureTabId = r.optInt('captureTabId');
+    if (captureId && referenceDataUrl)
+      return bad(`${t} takes a reference image or captureId, not both.`);
+    if (captureTabId !== undefined && !captureId) return bad(`${t} captureTabId needs captureId.`);
+    const index = r.optInt('index');
+    if (index !== undefined && !(index >= 0 && index < 5)) return bad(`${t} index must be 0–4.`);
+    const scale = r.optNum('scale');
+    if (scale !== undefined && !(scale >= 2 && scale <= 400))
+      return bad(`${t} scale must be between 2 and 400 (percent).`);
+    const opacity = r.optNum('opacity');
+    if (opacity !== undefined && !(opacity >= 0 && opacity <= 100))
+      return bad(`${t} opacity must be between 0 and 100.`);
+    const mode = p.mode;
+    if (mode !== undefined && mode !== 'normal' && mode !== 'difference' && mode !== 'onion')
+      return bad(`${t} mode must be normal, difference or onion.`);
+    const out = defined({
+      ...tab(r),
+      referenceDataUrl,
+      captureId,
+      captureTabId,
+      index,
+      elementId: r.optEl(),
+      x: r.optNum('x'),
+      y: r.optNum('y'),
+      scale,
+      opacity,
+      mode: mode as 'normal' | 'difference' | 'onion' | undefined,
+      visible: r.optBool('visible'),
+    });
+    if (out.elementId && (out.x !== undefined || out.y !== undefined))
+      return bad(`${t} takes elementId or x / y, not both.`);
+    return out;
+  },
+  compare_overlay(r, _p, t) {
+    const index = r.optInt('index');
+    if (index !== undefined && !(index >= 0 && index < 5)) return bad(`${t} index must be 0–4.`);
+    const unit = (k: string, dflt: number, max: number) => {
+      const v = r.optNum(k) ?? dflt;
+      return v >= 0 && v <= max ? v : bad(`${t} ${k} must be between 0 and ${max}.`);
+    };
+    return defined({
+      ...tab(r),
+      index,
+      threshold: unit('threshold', 0.1, 1),
+      minPixels: Math.round(unit('minPixels', 16, 10_000)),
+      limit: Math.max(1, Math.round(unit('limit', 15, 50))),
+      diffImage: r.optBool('diffImage') ?? false,
+    });
+  },
   measure_children: (r, p, t) =>
     defined({
       ...el(r),

@@ -28,7 +28,7 @@ import { paintSplit, removeSplit } from './split';
 
 /** Design overlay (3.13–3.15), port of unpacked/scripts/bd/overlay.js. Images live in the page DOM
  * so mix-blend-mode: difference blends with the page (the host is its own stacking context). */
-type Entry = { o: OverlayImage; img: HTMLImageElement };
+export type Entry = { o: OverlayImage; img: HTMLImageElement };
 let list: Entry[] = [];
 let dragCursor = false;
 let prefsLoaded = false;
@@ -137,6 +137,32 @@ function onPointerDown(e: PointerEvent): void {
   );
 }
 
+// ---------------------------------------------------------------- for the agent (MCP)
+
+/** The images, each with its decoded <img> (natural size) and its settings. */
+export const overlayEntries = (): readonly Entry[] => list;
+
+/** Changes image `i` and makes it the selected one. */
+export function updateImage(i: number, patch: Partial<OverlayImage>): void {
+  const e = list[i];
+  if (!e) return;
+  Object.assign(e.o, patch);
+  select(i);
+}
+
+let hiddenForShot = false;
+/** Runs fn with every overlay image hidden, so a capture shows the page alone. */
+export async function withOverlayHidden<T>(fn: () => Promise<T>): Promise<T> {
+  hiddenForShot = true;
+  for (const { img } of list) img.style.display = 'none';
+  try {
+    return await fn();
+  } finally {
+    hiddenForShot = false;
+    requestPaint();
+  }
+}
+
 /** Most images kept at once; further pastes/drops are ignored. */
 export const MAX_IMAGES = 5;
 
@@ -205,7 +231,7 @@ function position(): void {
   const sx = scrollX;
   const sy = scrollY;
   list.forEach(({ o, img }, i) => {
-    if (!live() || !o.visible) {
+    if (!live() || !o.visible || hiddenForShot) {
       img.style.display = 'none';
       return;
     }

@@ -148,6 +148,13 @@ export interface ContentApi {
    * The only MCP entry into a page; answered by the top frame.
    */
   mcp_call(type: McpPageType, payload: unknown): CallOutcome;
+  /** An earlier agent capture (captureId) with its place on the page, for set_overlay. */
+  mcp_capture(id: string): {
+    dataUrl: string;
+    width: number;
+    height: number;
+    place?: { x: number; y: number; width: number; height: number };
+  } | null;
 }
 export interface SidePanelApi {
   ping(): { isOpen: true };

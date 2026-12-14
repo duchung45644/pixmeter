@@ -163,6 +163,9 @@ Máy chủ cung cấp mỗi lệnh một công cụ, cộng thêm `ping`. Mọi 
 | `drag_element`              | Kéo một element tới element khác hoặc một điểm                                            |
 | `close_capture`             | Đóng trình chỉnh ảnh chụp của người dùng khi nó chặn việc chụp                            |
 | `measure_children`          | Bố cục của element và kích thước, khoảng cách, style của từng con trực tiếp trong một lần |
+| `get_overlay`               | Các ảnh thiết kế trong công cụ Overlay, kèm vị trí và kích thước                          |
+| `set_overlay`               | Đặt ảnh mockup lên trang theo tỉ lệ 1 px thiết kế = 1 px CSS, hoặc di chuyển ảnh overlay  |
+| `compare_overlay`           | So trang với overlay: các vùng lệch, phần tử ở đó, độ lệch và màu                         |
 
 Cấu trúc tham số đầy đủ của từng lệnh có trong `docs/mcp-protocol.md` của repository.
 

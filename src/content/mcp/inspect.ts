@@ -15,12 +15,12 @@ import { elementOf, fail, McpFail, type Commands } from './command';
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
 
-const rectOf = (el: Element) => {
+export const rectOf = (el: Element) => {
   const r = el.getBoundingClientRect();
   return { x: r2(r.x), y: r2(r.y), width: r2(r.width), height: r2(r.height) };
 };
 /** id, tag and a short selector: at most 2 classes, cut to 60 chars. */
-const short = (el: Element) => {
+export const short = (el: Element) => {
   const cls = classes(el);
   const sel =
     el.localName +

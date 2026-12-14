@@ -73,7 +73,10 @@ export function createMcpServer(bridge: Caller, version: string, label = ''): Se
     }
     if (!isMcpType(name)) return text(ERR.unknown, true);
     let input = args ?? {};
-    if (name === 'compare_screenshot' && typeof input.referencePath === 'string') {
+    if (
+      (name === 'compare_screenshot' || name === 'set_overlay') &&
+      typeof input.referencePath === 'string'
+    ) {
       // a mockup file: read here, since the extension cannot see this machine's disk
       const ref = await readReference(input.referencePath);
       if ('error' in ref) return text(ref.error, true);

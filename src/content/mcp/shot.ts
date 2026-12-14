@@ -39,6 +39,8 @@ interface Kept {
   dataUrl: string;
   width: number;
   height: number;
+  /** Where the picture sat on the page, in page CSS px (set_overlay puts it back there). */
+  place?: Box;
 }
 const KEEP = 6;
 const kept = new Map<string, Kept>();
@@ -83,7 +85,10 @@ interface Encoded extends Kept {
 }
 
 /** PNG if it fits one frame; else JPEG at the same size; else smaller and again. */
-function encode(canvas: HTMLCanvasElement): Encoded {
+/** An earlier capture of this page, for set_overlay (possibly from another tab). */
+export const keptCapture = (id: string): Kept | null => kept.get(id) ?? null;
+
+export function encode(canvas: HTMLCanvasElement): Encoded {
   let cur = canvas;
   for (let i = 0; i < 8; i++) {
     const png = cur.toDataURL('image/png');
@@ -121,7 +126,7 @@ const userCaptureOpen = () => state.capturing && !agentShot;
  * released at once and its next grab fails, so one hang cannot block later screenshots. The user's
  * own capture editor is closed only when asked (close_capture).
  */
-async function capturing<T>(annotations: boolean, fn: () => Promise<T>): Promise<T> {
+export async function capturing<T>(annotations: boolean, fn: () => Promise<T>): Promise<T> {
   if (state.capturing)
     return fail(
       userCaptureOpen()
@@ -160,7 +165,7 @@ export function closeUserCapture(): boolean {
 }
 
 /** The visible tab as an image, with our UI hidden. k = image px per CSS px. */
-const grabTab = () =>
+export const grabTab = () =>
   withHiddenUi(async () => {
     const img = await loadImg(await grabVisible());
     return { img, k: img.width / innerWidth };
@@ -171,7 +176,10 @@ const boxOf = (r: DOMRect): Box => ({ x: r.left, y: r.top, width: r.width, heigh
 interface Shot {
   canvas: HTMLCanvasElement;
   info: Record<string, unknown>;
+  place?: Box;
 }
+/** A viewport box in page CSS px, as it is now. */
+const onPage = (b: Box): Box => ({ ...b, x: b.x + scrollX, y: b.y + scrollY });
 
 /** The picture asked for by `o`: the tab, a rect, or an element (stitched when it is taller than the screen). */
 async function shootTarget(o: ShotOptions): Promise<Shot> {
@@ -207,6 +215,7 @@ async function shootTarget(o: ShotOptions): Promise<Shot> {
         );
         return {
           canvas,
+          place: onPage(box),
           info: {
             ...info,
             stitched: true,
@@ -228,7 +237,11 @@ async function shootTarget(o: ShotOptions): Promise<Shot> {
         scale,
         o.scale ? SHOT_MAX_SIDE_ZOOM : SHOT_MAX_SIDE,
       );
-      return { canvas, info: { ...info, region: 'viewport', ...(limited && { limited: true }) } };
+      return {
+        canvas,
+        place: onPage({ x: 0, y: 0, width: innerWidth, height: innerHeight }),
+        info: { ...info, region: 'viewport', ...(limited && { limited: true }) },
+      };
     }
     const region = shotRegion(target, padding, innerWidth, innerHeight);
     if (!region)
@@ -244,6 +257,7 @@ async function shootTarget(o: ShotOptions): Promise<Shot> {
     const { canvas, limited } = resample(img, crop, scale, SHOT_MAX_SIDE_ZOOM);
     return {
       canvas,
+      place: onPage(region),
       info: {
         ...info,
         region: {
@@ -267,7 +281,7 @@ async function shootTarget(o: ShotOptions): Promise<Shot> {
 
 function finish(shot: Shot) {
   const enc = encode(shot.canvas);
-  const captureId = remember(enc);
+  const captureId = remember({ ...enc, place: shot.place });
   return {
     dataUrl: enc.dataUrl,
     width: enc.width,
@@ -333,7 +347,7 @@ export async function compare(p: McpPayloads['compare_screenshot']) {
           }),
         }
       : {}),
-    current: { captureId: remember(encode(cur)), ...shot.info },
+    current: { captureId: remember({ ...encode(cur), place: shot.place }), ...shot.info },
     unit: 'image px of the capture',
   };
   if (!p.diffImage) return out;
@@ -360,7 +374,12 @@ export const shotCommands: Commands = {
       ).catch(() => null);
       if (!r) return fail('capture_failed');
       if (!r.ok) return fail(r.reason);
-      const captureId = remember({ dataUrl: r.dataUrl, width: r.width, height: r.height });
+      const captureId = remember({
+        dataUrl: r.dataUrl,
+        width: r.width,
+        height: r.height,
+        place: { x: scrollX, y: scrollY, width: innerWidth, height: innerHeight },
+      });
       return {
         dataUrl: r.dataUrl,
         width: r.width,

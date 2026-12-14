@@ -79,7 +79,7 @@ Server → extension
 
 ## Commands
 
-`MCP_TYPES` lists the 75 command names (the 47 legacy ones, 5 agent-control ones, measure_distance and check_contrast, then 10 for annotating, comparing and measuring, then 7 for inspecting, `open_tab`, `drag_element`, `close_capture` and `measure_children`); `validateCall(command, payload)` is the schema. Every
+`MCP_TYPES` lists the 78 command names (the 47 legacy ones, 5 agent-control ones, measure_distance and check_contrast, then 10 for annotating, comparing and measuring, then 7 for inspecting, `open_tab`, `drag_element`, `close_capture`, `measure_children`, then `get_overlay`, `set_overlay` and `compare_overlay`); `validateCall(command, payload)` is the schema. Every
 command except `list_tabs` and `fetch_stylesheet` needs `tabId` (an integer from `list_tabs`);
 without it the error is "`<command>` requires a numeric tabId.". Unknown fields are dropped.
 An unknown command gives "Unknown action. Update the Pixmeter extension to the latest version.".
@@ -157,6 +157,9 @@ Common fields:
 | `open_tab` | `url` (http or https) | `{success, tabId, url, title}`; opens an active tab and turns Pixmeter on there. Needs the user's "Let the agent turn Pixmeter on". No `tabId` in the payload. 40 s command timeout |
 | `close_capture` | — | `{closed}`: closes the user's capture editor, which blocks screenshots |
 | `measure_children` | `elementId`, `properties?` (default display, color, background-color, font-size, font-weight, line-height, border-radius), `limit?`, `viewportId?` | `{parent: {rect, display, flex/grid fields, padding, border}, children: [{id, rect, offset, gapBefore, margin, padding, styles, text?}], count, hidden?, truncated?}` |
+| `get_overlay` | — | `{on, viewport, images: [{index, selected, position {x, y, pinnedToScreen}, size, natural, scale, opacity, mode, visible, viewportRect}]}` (CSS px; position in page px) |
+| `set_overlay` | `referencePath` (server-side file → `referenceDataUrl`) to add an image, or `index?` to change one; `elementId?` or `x?` / `y?` (page px), `captureId?` (+ `captureTabId?`: an earlier capture, placed where it was taken), `scale?` (2–400 %, default 100, or 50 for a full-width @2x export), `opacity?`, `mode?`, `visible?` | the image as in `get_overlay`, plus `sizes` (design / viewport width, device pixel ratio) |
+| `compare_overlay` | `index?`, `threshold?` (0.1), `minPixels?` (16), `limit?` (15, ≤ 50), `diffImage?` (false) | `{overlay, compared, coverage, diffPercent, sizes, regions: [{rect, differentPixels, share, element, bestShift {x, y, explains}, colors {page, design}}], notes?}`, data only; the page part under the design, at the overlay scale, 1 px per CSS px. 40 s timeout |
 | `drag_element` | `elementId`, one of `toElementId` or `to: {x, y}`, `steps?` (1–100, default 10), `viewportId?` | `{success, mode: 'html5' \| 'pointer', from, to, dropAccepted?, endedOn}`; events are not trusted |
 | `check_contrast` | `elementId` | `{foreground, background, ratio, level: AAA\|AA\|fail, largeText, required, suggestedForeground?}`; `background: null` over an image |
 

@@ -387,6 +387,29 @@ async function compareAcrossTabs(c: McpPayloads['compare_styles']): Promise<Call
   };
 }
 
+/**
+ * set_overlay with captureId: the picture is fetched from the tab that took it (it may be another
+ * one, e.g. production next to localhost) and placed where it was on that page, at its CSS size.
+ */
+async function setOverlay(c: McpPayloads['set_overlay']): Promise<CallOutcome> {
+  if (!c.captureId) return forwardToTab('set_overlay', c);
+  const from = c.captureTabId ?? c.tabId;
+  const shot = await sendToFrame(from, 0, 'mcp_capture', c.captureId).catch(() => null);
+  if (!shot)
+    return fail(
+      `No capture ${c.captureId} in tab ${from} (the last 6 are kept, and a reload loses them). Take it with get_screenshot first.`,
+    );
+  const { captureId: _id, captureTabId: _tab, ...rest } = c; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const placed = c.elementId !== undefined || c.x !== undefined || c.y !== undefined;
+  const payload: McpPayloads['set_overlay'] = {
+    ...rest,
+    referenceDataUrl: shot.dataUrl,
+    ...(!placed && shot.place && { x: shot.place.x, y: shot.place.y }),
+    ...(c.scale === undefined && shot.place && { scale: (shot.place.width / shot.width) * 100 }),
+  };
+  return forwardToTab('set_overlay', payload);
+}
+
 async function stylesheet({ url }: McpPayloads['fetch_stylesheet']): Promise<CallOutcome> {
   if (!isAllowedStylesheetUrl(url)) return fail(ERR.stylesheetBlocked);
   const r = await fetchStylesheet(url);
@@ -412,6 +435,8 @@ export async function handleCall(type: string, payload: unknown): Promise<CallOu
       return openTab(p as McpPayloads['open_tab']);
     case 'enable_tab':
       return turnOn((p as McpPayloads['enable_tab']).tabId);
+    case 'set_overlay':
+      return setOverlay(p as McpPayloads['set_overlay']);
     case 'compare_styles': {
       const c = p as McpPayloads['compare_styles'];
       if (c.otherTabId === undefined || c.otherTabId === c.tabId)

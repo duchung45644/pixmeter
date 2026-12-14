@@ -443,3 +443,43 @@ describe('cross-tab compare', () => {
     });
   });
 });
+
+describe('set_overlay from a capture', () => {
+  it('fetches the capture from its tab and places it where it was, at its CSS size', async () => {
+    const calls: { tabId: number; type: string; data: unknown[] }[] = [];
+    sendMessage.mockImplementation(async (tabId, msg) => {
+      const m = msg as { type: string; data: unknown[] };
+      calls.push({ tabId, type: m.type, data: m.data });
+      if (m.type === 'ping') return { active: true };
+      if (m.type === 'mcp_capture')
+        return {
+          dataUrl: 'data:image/png;base64,AA',
+          width: 2560,
+          height: 400,
+          place: { x: 0, y: 300, width: 1280, height: 200 },
+        };
+      return { ok: true, data: {} };
+    });
+    browser.tabs.get = vi.fn(async (id: number) => tabs.find((t) => t.id === id)) as never;
+    await handleCall('set_overlay', { tabId: 1, captureId: 'shot-1', captureTabId: 2 });
+    expect(calls.find((c) => c.type === 'mcp_capture')).toMatchObject({
+      tabId: 2,
+      data: ['shot-1'],
+    });
+    const set = calls.find((c) => c.type === 'mcp_call')!;
+    expect(set.tabId).toBe(1);
+    expect(set.data[1]).toMatchObject({
+      referenceDataUrl: 'data:image/png;base64,AA',
+      x: 0,
+      y: 300,
+      scale: 50,
+    });
+    expect(set.data[1]).not.toHaveProperty('captureId');
+  });
+
+  it('says so when the capture is gone', async () => {
+    sendMessage.mockImplementation(async () => null);
+    const r = await handleCall('set_overlay', { tabId: 1, captureId: 'shot-9' });
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('No capture shot-9') });
+  });
+});

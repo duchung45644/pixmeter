@@ -13,7 +13,7 @@ Pixmeter is a toolkit for inspecting, measuring and adjusting the layout and sty
 - **storage:** Saves the user's preferences and the CSS edits they make on a site (saved per site, locally).
 - **sidePanel:** Shows element and page details (box model, CSS rules, fonts, colors) in the side panel.
 - **contextMenus:** Adds a right-click entry to turn the toolkit on and open its options.
-- **debugger:** Used only when the user takes a full-page screenshot. It resizes the viewport to capture the whole page, then detaches right away.
+- **alarms:** Used only by the optional local AI-agent connection (MCP), off by default. When the user turns it on and the local server is not running yet, an alarm retries the connection on 127.0.0.1, because the service worker may be suspended between retries.
 - **declarativeNetRequestWithHostAccess:** Responsive mode removes frame-blocking headers (X-Frame-Options / CSP frame-ancestors) only for sub-frames on that one tab, so the current page can be previewed at several device sizes. The session rule is removed when responsive mode ends.
 - **Host permission (optional `<all_urls>`):** Requested at runtime only when the user starts responsive mode or the toolkit needs to read a cross-origin stylesheet of the page being inspected.
 - **Optional downloads / clipboardWrite:** Requested only when the user saves a screenshot or asset, or copies a value.
