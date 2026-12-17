@@ -177,6 +177,7 @@ Bạn có thể chạy nhiều agent (ví dụ nhiều phiên Claude) trên cùn
 
 - **Cứ ở trạng thái Đang chờ agent**: máy chủ chưa chạy. Kiểm tra agent đã khởi động nó chưa (danh sách MCP hoặc log của agent), đường dẫn tới `cli.js` có đúng không và máy đã có Node 18 trở lên chưa.
 - **Máy chủ thoát ngay**: cổng 47347 đang bị một chương trình khác giữ mà không phải hub Pixmeter tương thích (ví dụ bản `@pixmeter/mcp-server` cũ; các bản mới tự nối vào nhau), thiếu mã hoặc mã sai định dạng, hoặc thiếu `--extension-id`. Máy chủ sẽ in ra lý do.
+- **Hub bị treo hoặc là bản cũ**: server bản mới hơn tự thay hub bản cũ, còn hub không trả lời nữa sẽ bị server khởi động sau tắt đi. Muốn giải phóng cổng 47347 bằng tay, chạy `npx @pixmeter/mcp-server stop`.
 - **Kết nối bị từ chối**: mã trong cấu hình của agent không khớp với mã Pixmeter đang hiện, hoặc sai ID tiện ích. Sao chép lại prompt và cập nhật cấu hình. Sau khi bị từ chối, bấm **Kết nối** lại.
 - **MCP đã lỗi thời**: máy chủ cũ hơn phiên bản tiện ích yêu cầu. Build lại hoặc khởi động lại agent để nó chạy bản mới.
 - **"Pixmeter is not active on this tab."**: bật Pixmeter trên tab đó; agent chỉ làm việc được với những tab đang bật Pixmeter.

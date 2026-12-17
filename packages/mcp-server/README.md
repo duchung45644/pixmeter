@@ -99,3 +99,14 @@ time; a session that finds a tab in use opens its own with `open_tab`. When the 
 its process keeps serving the others until they are gone; if it dies, another one takes over, keeps
 each session's tabs, and commands sent during the handover wait for it. Every agent config must use
 the same `PIXMETER_MCP_TOKEN`; a session with a different one is refused with a message saying so.
+
+A newer server that joins an older hub asks it to hand over and becomes the hub; the old process
+carries on as a session. A hub that holds the port but stops answering is ended by the next server
+that starts. To free the port by hand (a stuck or old hub):
+
+```sh
+npx @pixmeter/mcp-server stop            # add --port N if you changed it; --force skips the handover
+```
+
+With `PIXMETER_MCP_TOKEN` set, `stop` asks the hub to hand over (the agents keep working); without
+it, or when the hub does not answer, it ends the process holding the port.

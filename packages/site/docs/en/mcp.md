@@ -177,6 +177,7 @@ You can run several agents (for example several Claude sessions) against the sam
 
 - **Stays on Waiting for agent**: the server is not running. Check that the agent started it (its MCP list or logs), that the path to `cli.js` is right and that Node 18+ is installed.
 - **The server exits at once**: port 47347 is held by something that is not a compatible Pixmeter hub (for example an older `@pixmeter/mcp-server`; current copies join each other by themselves), the token is missing or malformed, or `--extension-id` is missing. The server prints the reason.
+- **A stuck or old hub**: a newer server takes over from an older hub by itself, and a hub that no longer answers is ended by the next server that starts. To free port 47347 by hand, run `npx @pixmeter/mcp-server stop`.
 - **The connection is refused**: the token in the agent's configuration does not match the one Pixmeter shows, or the extension ID is wrong. Copy the prompt again and update the configuration. After a refusal, press **Connect** again.
 - **MCP out of date**: the server is older than the extension expects. Rebuild it or restart your agent so it starts the new version.
 - **"Pixmeter is not active on this tab."**: turn Pixmeter on in that tab; the agent only reaches tabs where it is on.

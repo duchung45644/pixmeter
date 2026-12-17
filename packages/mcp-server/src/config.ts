@@ -13,18 +13,29 @@ export interface CliConfig {
   label: string;
 }
 
+const argValue = (argv: string[], name: string): string | undefined => {
+  const i = argv.indexOf(name);
+  if (i >= 0) return argv[i + 1];
+  const eq = argv.find((a) => a.startsWith(`${name}=`));
+  return eq?.slice(name.length + 1);
+};
+
+/** --port, or the default; throws a message for the user. */
+export function parsePort(argv: string[]): number {
+  const raw = argValue(argv, '--port');
+  const port = raw === undefined ? MCP_PORT : Number(raw);
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    throw new Error('--port must be 1-65535.');
+  return port;
+}
+
 /** Parse argv + env; throws a message for the user. */
 export function parseConfig(
   argv: string[],
   env: NodeJS.ProcessEnv,
   cwd: string = process.cwd(),
 ): CliConfig {
-  const arg = (name: string): string | undefined => {
-    const i = argv.indexOf(name);
-    if (i >= 0) return argv[i + 1];
-    const eq = argv.find((a) => a.startsWith(`${name}=`));
-    return eq?.slice(name.length + 1);
-  };
+  const arg = (name: string) => argValue(argv, name);
   const extensionId = arg('--extension-id') ?? '';
   if (!EXTENSION_ID_RE.test(extensionId))
     throw new Error('--extension-id <32 letters a-p> is required (copy it from Pixmeter).');
@@ -34,10 +45,7 @@ export function parseConfig(
     throw new Error(
       'Environment variable PIXMETER_MCP_TOKEN must hold the token copied from Pixmeter.',
     );
-  const portRaw = arg('--port');
-  const port = portRaw === undefined ? MCP_PORT : Number(portRaw);
-  if (!Number.isInteger(port) || port < 1 || port > 65535)
-    throw new Error('--port must be 1-65535.');
+  const port = parsePort(argv);
   const label = (arg('--name') ?? env.PIXMETER_SESSION_NAME ?? basename(cwd)).trim().slice(0, 80);
   return { token, extensionId, port, label };
 }

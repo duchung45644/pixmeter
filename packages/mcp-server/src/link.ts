@@ -16,6 +16,7 @@ import {
 import type { Caller } from './caller.ts';
 import type { AgentFrame, HubFrame } from './hub.ts';
 import { Hub, isTabless } from './hub.ts';
+import { endProcess, looksLikeHub, readLock, removeLock, writeLock } from './lock.ts';
 import {
   CALL_TIMEOUT_MS,
   MAX_FRAME_BYTES,
@@ -30,13 +31,13 @@ import {
 const LOST = 'The link to the Pixmeter hub was lost; it is reconnecting. Try the command again.';
 export const NO_HUB = (port: number) =>
   `Port ${port} on ${MCP_HOST} is held by something that is not a Pixmeter MCP hub this version can join ` +
-  '(an older @pixmeter/mcp-server?). Stop it or update it, then try again.';
+  '(an older @pixmeter/mcp-server?). Run `npx @pixmeter/mcp-server stop` (or stop it yourself), then try again.';
 export const HUB_TOKEN = (port: number) =>
   `A Pixmeter MCP hub is already running on port ${port} with a different PIXMETER_MCP_TOKEN. ` +
   'Give every agent config the same token (the one Pixmeter shows now), then restart the agents.';
 export const HUB_BUSY = (port: number) =>
   `The Pixmeter MCP hub on port ${port} is busy or restarting and did not let this session join. ` +
-  'Restart this MCP server in a few seconds.';
+  'Restart this MCP server in a few seconds; if it keeps happening, run `npx @pixmeter/mcp-server stop` first.';
 
 /** Why joining the hub failed. */
 export class JoinError extends Error {
@@ -63,10 +64,18 @@ class Remote implements Caller {
   readonly #pending = new Map<number, Pending>();
   #next = 1;
   #ext: ExtensionInfo | null;
+  /** The hub's version (hubs before 3.3 do not say). */
+  readonly hubVersion: string | undefined;
 
-  private constructor(ws: WebSocket, ext: ExtensionInfo | null, onClose: () => void) {
+  private constructor(
+    ws: WebSocket,
+    ext: ExtensionInfo | null,
+    hubVersion: string | undefined,
+    onClose: () => void,
+  ) {
     this.#ws = ws;
     this.#ext = ext;
+    this.hubVersion = hubVersion;
     ws.on('message', (d) => this.#message(d.toString()));
     ws.on('close', () => {
       this.#failAll(LOST);
@@ -136,7 +145,7 @@ class Remote implements Caller {
         ws.off('message', first);
         ws.removeAllListeners('error');
         ws.removeAllListeners('close');
-        resolve(new Remote(ws, f.ext, onClose));
+        resolve(new Remote(ws, f.ext, f.version, onClose));
       });
     });
   }
@@ -162,6 +171,11 @@ class Remote implements Caller {
 
   setClient(client: AgentInfo | null): void {
     this.#send({ type: 'client', client });
+  }
+
+  /** Ask the hub to give up the port; it closes this connection when it does. */
+  askToStop(token: string): void {
+    this.#send({ type: 'stop', token });
   }
 
   close(): void {
@@ -213,6 +227,10 @@ export interface LinkOptions extends Omit<BridgeOptions, 'onChange'> {
 /** A hub that still serves other sessions waits this long after the last one leaves. */
 const IDLE_GRACE_MS = 2000;
 const MAX_RETRY_MS = 5000;
+/** A hub that misses this many joins in a row (3s each) counts as hung and is ended. */
+const HUNG_AFTER = 2;
+/** At most this many times does a session ask an older hub to step down. */
+const MAX_REPLACE = 3;
 
 /** A Caller that stays valid while the process moves between being a remote session and the hub. */
 export class Link implements Caller {
@@ -228,6 +246,11 @@ export class Link implements Caller {
   readonly #claims = new Set<number>();
   #lastError: JoinError | null = null;
   #failedAttempts = 0;
+  /** Joins in a row that got no answer from a hub that holds the port. */
+  #timeouts = 0;
+  #replaceAsked = 0;
+  /** This session asked the hub to step down, so it takes the port at once when it is free. */
+  #replacing = false;
   /** Set while a handover runs; resolves when this link has a hub again (or is closed). */
   #ready: { promise: Promise<void>; resolve(): void } | null = null;
 
@@ -327,6 +350,7 @@ export class Link implements Caller {
       this.#o.log?.(`still serving ${hub.sessionCount} other agent session(s)`);
       await idle(hub, linger);
     }
+    if (this.#bridge) removeLock(this.#bridge.port);
     await this.#bridge?.close();
     this.#bridge = null;
     this.#hub = null;
@@ -350,14 +374,56 @@ export class Link implements Caller {
       this.#inner = remote;
       this.#role = 'remote';
       this.#o.log?.('joined the running Pixmeter hub');
+      this.#timeouts = 0;
+      if (isNewer(this.#o.serverVersion, remote.hubVersion) && this.#replaceAsked < MAX_REPLACE) {
+        // an older hub may not know the newer commands: take its place, its sessions follow
+        this.#replaceAsked++;
+        this.#replacing = true;
+        this.#o.log?.(
+          `the hub runs ${remote.hubVersion}; asking it to hand over to ${this.#o.serverVersion}`,
+        );
+        remote.askToStop(this.#o.token);
+      }
       return this.#done('remote');
     } catch (e) {
       this.#lastError =
         e instanceof JoinError ? e : new JoinError('closed', String((e as Error)?.message ?? e));
       this.#failedAttempts++;
       this.#o.log?.(`could not join the hub: ${this.#lastError.message}`);
+      if (this.#lastError.kind === 'timeout' && ++this.#timeouts >= HUNG_AFTER) {
+        this.#timeouts = 0;
+        await this.#endHungHub();
+      }
       return null;
     }
+  }
+
+  /** The port is held but nothing answers: end the process the lock file names, so a hub can start. */
+  async #endHungHub(): Promise<void> {
+    const lock = readLock(this.#o.port ?? 0);
+    if (!lock || lock.pid === process.pid || !looksLikeHub(lock.pid)) {
+      this.#o.log?.('the hub does not answer and no lock file names it; run `pixmeter-mcp stop`');
+      return;
+    }
+    this.#o.log?.(`the hub (pid ${lock.pid}) does not answer; ending it`);
+    await endProcess(lock.pid);
+  }
+
+  /** A session asked this hub to give up the port: free it and rejoin whoever takes it. */
+  async #stepDown(): Promise<void> {
+    const bridge = this.#bridge;
+    if (this.#role !== 'hub' || !bridge || this.#closed) return;
+    this.#o.log?.('another session asked for the port; handing the hub over');
+    const hadExt = !!bridge.connected;
+    this.#inner?.end?.();
+    this.#inner = null;
+    this.#role = null;
+    this.#bridge = null;
+    this.#hub = null;
+    removeLock(bridge.port);
+    await bridge.close();
+    // the one that asked goes first; this process joins it as a session
+    this.#lost(hadExt, 1000);
   }
 
   #done(role: 'hub' | 'remote'): 'hub' | 'remote' {
@@ -377,7 +443,10 @@ export class Link implements Caller {
       expectExtension,
       onChange: () => hub.notifyExtension(),
     });
-    hub = new Hub(bridge);
+    hub = new Hub(bridge, {
+      version: this.#o.serverVersion,
+      onStop: () => void this.#stepDown(),
+    });
     bridge.setAgentHandler((ws) => hub.serve(ws, this.#o.token));
     try {
       await bridge.listen();
@@ -392,6 +461,7 @@ export class Link implements Caller {
     }
     this.#bridge = bridge;
     this.#hub = hub;
+    writeLock(bridge.port, this.#o.serverVersion);
     const session = hub.session(randomUUID(), this.#client, [...this.#claims]);
     this.#inner = session;
     this.#role = 'hub';
@@ -400,10 +470,13 @@ export class Link implements Caller {
   }
 
   /** The hub went away: take over or rejoin, trying until it works or this link is closed. */
-  #lost(): void {
-    if (this.#closed) return;
+  #lost(
     // the old hub held the extension: the new one waits a moment for it to reconnect
-    const hadExt = !!this.#inner?.connected;
+    hadExt = !!this.#inner?.connected,
+    firstMs = this.#replacing ? 0 : 100 + Math.floor(Math.random() * 300),
+  ): void {
+    if (this.#closed) return;
+    this.#replacing = false;
     this.#inner = null;
     this.#role = null;
     if (!this.#ready) {
@@ -424,8 +497,22 @@ export class Link implements Caller {
       const delay = Math.min(MAX_RETRY_MS, base * 2 ** Math.max(0, this.#failedAttempts - 1));
       this.#retry = setTimeout(() => void again(), delay);
     };
-    this.#retry = setTimeout(() => void again(), 100 + Math.floor(Math.random() * 300));
+    this.#retry = setTimeout(() => void again(), firstMs);
   }
+}
+
+/** Whether version `a` is newer than `b` (x.y.z); false when either is not a version. */
+export function isNewer(a: string, b: string | undefined): boolean {
+  const parse = (v: string | undefined) =>
+    /^(\d+)\.(\d+)\.(\d+)/
+      .exec(v ?? '')
+      ?.slice(1)
+      .map(Number);
+  const x = parse(a);
+  const y = parse(b);
+  if (!x || !y) return false;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i]! > y[i]!;
+  return false;
 }
 
 /** Resolve once the hub has had no sessions for {@link IDLE_GRACE_MS}, or after `maxMs`. */

@@ -25,12 +25,16 @@ import {
 /** Frames between a session process and the hub (not the extension protocol). */
 export type AgentFrame =
   | { type: 'hello'; token: string; client: AgentInfo | null; claims?: number[] }
+  /** Ask the hub to give up the port (a newer version, or `pixmeter-mcp stop`); allowed before hello. */
+  | { type: 'stop'; token: string }
   | { type: 'call'; id: number; command: string; payload: unknown }
   | { type: 'client'; client: AgentInfo | null };
 export type HubFrame =
-  | { type: 'welcome'; ext: ExtensionInfo | null }
+  | { type: 'welcome'; ext: ExtensionInfo | null; version?: string }
   | { type: 'status'; ext: ExtensionInfo | null }
   | { type: 'reject'; reason: string }
+  /** Answer to stop: the hub gives up the port right after. */
+  | { type: 'stopping' }
   | ({ type: 'result'; id: number } & CallOutcome);
 
 export const tabInUse = (tabId: number) =>
@@ -39,15 +43,24 @@ export const tabInUse = (tabId: number) =>
 
 export const isTabless = (c: string) => (TABLESS_TYPES as readonly string[]).includes(c);
 
+export interface HubOptions {
+  /** Sent in welcome, so a newer session can ask an older hub to step down. */
+  version?: string;
+  /** A session with the token asked the hub to give up the port. */
+  onStop?: () => void;
+}
+
 export class Hub {
   readonly #bridge: Bridge;
+  readonly #opts: HubOptions;
   readonly #sessions = new Map<string, AgentInfo | null>();
   readonly #owner = new Map<number, string>();
   readonly #listeners = new Set<() => void>();
   readonly #sessionListeners = new Set<() => void>();
 
-  constructor(bridge: Bridge) {
+  constructor(bridge: Bridge, opts: HubOptions = {}) {
     this.#bridge = bridge;
+    this.#opts = opts;
   }
 
   /** The extension connected or disconnected. */
@@ -195,6 +208,19 @@ export class Hub {
       } catch {
         return;
       }
+      if (f.type === 'stop') {
+        clearTimeout(handshake);
+        if (!tokenMatches(token, f.token)) {
+          send({ type: 'reject', reason: 'bad token' });
+          ws.close();
+          return;
+        }
+        send({ type: 'stopping' });
+        // let the answer go out before the port and its connections close
+        const stop = this.#opts.onStop;
+        if (stop) setTimeout(stop, 20);
+        return;
+      }
       if (!session) {
         if (f.type !== 'hello') return;
         clearTimeout(handshake);
@@ -204,7 +230,7 @@ export class Hub {
           return;
         }
         session = this.session(randomUUID(), cleanClient(f.client), cleanClaims(f.claims));
-        send({ type: 'welcome', ext: this.connected });
+        send({ type: 'welcome', ext: this.connected, version: this.#opts.version });
         return;
       }
       if (f.type === 'client') session.setClient(cleanClient(f.client));

@@ -1,9 +1,13 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { unlinkSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { NOT_CONNECTED } from '../src/bridge.ts';
 import { tabInUse } from '../src/hub.ts';
-import { HUB_TOKEN, Link } from '../src/link.ts';
+import { HUB_TOKEN, isNewer, Link } from '../src/link.ts';
+import { lockPath, readLock } from '../src/lock.ts';
+import { stopHub } from '../src/stop.ts';
 import { PROTOCOL } from '../src/protocol.gen.ts';
 
 const TOKEN = 'A'.repeat(43);
@@ -24,8 +28,8 @@ const freePort = () =>
     });
   });
 
-async function link(port: number, token = TOKEN) {
-  const l = new Link({ token, extensionId: EXT_ID, serverVersion: 'test', port, retryMs: 20 });
+async function link(port: number, token = TOKEN, serverVersion = 'test') {
+  const l = new Link({ token, extensionId: EXT_ID, serverVersion, port, retryMs: 20 });
   links.push(l);
   await l.start();
   return l;
@@ -254,7 +258,7 @@ describe('session list for the extension', () => {
     const ext = await fakeExt(port, () => ({ ok: 1 }));
     const frames: { clients?: { name: string; tabs?: number }[] }[] = [];
     ext.ws.on('message', (d) => {
-      const f = JSON.parse(d.toString()) as { type: string };
+      const f = JSON.parse(d.toString()) as { type: string } & (typeof frames)[number];
       if (f.type === 'client') frames.push(f);
     });
     const b = await link(port);
@@ -268,5 +272,98 @@ describe('session list for the extension', () => {
       { name: 'agent-a', version: '1', tabs: 0 },
       { name: 'agent-b', version: '2', tabs: 1 },
     ]);
+  });
+});
+
+/**
+ * A hub that holds the port but never answers (and ignores SIGTERM, like a hung event loop), with
+ * the lock file a real hub writes.
+ */
+async function hungHub(port: number): Promise<ChildProcess> {
+  const code =
+    `/* pixmeter-mcp test */ process.on('SIGTERM', () => {});` +
+    `require('net').createServer(() => {}).listen(${port}, '127.0.0.1', () => {` +
+    `require('fs').writeFileSync(${JSON.stringify(lockPath(port))}, JSON.stringify({ pid: process.pid, port: ${port}, version: '1.0.0' }));` +
+    `console.log('up'); });`;
+  const child = spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'ignore'] });
+  children.push(child);
+  await new Promise<void>((res) => child.stdout!.once('data', () => res()));
+  return child;
+}
+const children: ChildProcess[] = [];
+afterEach(() => {
+  for (const c of children.splice(0)) c.kill('SIGKILL');
+});
+const exited = (c: ChildProcess) =>
+  c.exitCode !== null || c.signalCode !== null
+    ? Promise.resolve()
+    : new Promise<void>((res) => c.once('exit', () => res()));
+
+describe('replacing the hub', () => {
+  it('compares versions', () => {
+    expect(isNewer('3.3.0', '3.2.1')).toBe(true);
+    expect(isNewer('3.2.1', '3.2.1')).toBe(false);
+    expect(isNewer('3.10.0', '3.9.9')).toBe(true);
+    expect(isNewer('3.3.0', undefined)).toBe(false);
+    expect(isNewer('test', '1.0.0')).toBe(false);
+  });
+
+  it('a newer session takes over from an older hub; the old one carries on as a session', async () => {
+    const port = await freePort();
+    const old = await link(port, TOKEN, '3.2.0');
+    expect(readLock(port)?.pid).toBe(process.pid);
+    await fakeExt(port);
+    const fresh = await link(port, TOKEN, '3.3.0');
+    await until(() => fresh.role === 'hub' && old.role === 'remote');
+    expect(readLock(port)?.version).toBe('3.3.0');
+    const ext = await fakeExt(port); // the extension reconnects to whoever holds the port
+    await until(() => !!old.connected);
+    expect((await old.call('get_page_info', { tabId: 1 })).ok).toBe(true);
+    expect(ext.calls).toHaveLength(1);
+  });
+
+  it('a session of the same version just joins', async () => {
+    const port = await freePort();
+    const a = await link(port, TOKEN, '3.3.0');
+    const b = await link(port, TOKEN, '3.3.0');
+    await new Promise((r) => setTimeout(r, 200));
+    expect([a.role, b.role]).toEqual(['hub', 'remote']);
+  });
+
+  it('a hung hub is ended and the newcomer becomes the hub', { timeout: 20_000 }, async () => {
+    const port = await freePort();
+    const child = await hungHub(port);
+    const l = await link(port);
+    expect(l.role).toBe('hub');
+    await exited(child);
+    expect(readLock(port)?.pid).toBe(process.pid);
+  });
+});
+
+describe('pixmeter-mcp stop', () => {
+  const log = () => {};
+
+  it('says when nothing runs', async () => {
+    expect(await stopHub(await freePort(), TOKEN, false, log)).toBe(0);
+  });
+
+  it('with the token, the hub hands over and the sessions elect a new one', async () => {
+    const port = await freePort();
+    const a = await link(port);
+    const b = await link(port);
+    expect(await stopHub(port, TOKEN, false, log)).toBe(0);
+    await until(() => [a.role, b.role].sort().join() === 'hub,remote');
+  });
+
+  it('without the token, it ends the process holding the port', { timeout: 10_000 }, async () => {
+    const port = await freePort();
+    const child = await hungHub(port);
+    expect(await stopHub(port, undefined, false, log)).toBe(0);
+    await exited(child);
+    try {
+      unlinkSync(lockPath(port));
+    } catch {
+      // gone
+    }
   });
 });
