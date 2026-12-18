@@ -35,15 +35,18 @@ The program is then `packages/mcp-server/dist/cli.js`.
 The copied prompt looks like this:
 
 ```
-Add the Pixmeter MCP server to this agent. Command: npx -y @pixmeter/mcp-server --extension-id bkgdfebicmlicjnkgbemlidlnpbnaofh
-with environment variable PIXMETER_MCP_TOKEN=<token> (stdio transport, requires Node 18 or newer).
-After adding it, call its ping tool to verify the connection.
+Connect this agent to the Pixmeter browser extension (requires Node 18 or newer).
+1) Run this once in a terminal: `npx -y @pixmeter/mcp-server@^3.3.0 pair <token>`
+2) Add an MCP server (stdio transport, no environment variables needed) with the command
+`npx -y @pixmeter/mcp-server@^3.3.0 --extension-id bkgdfebicmlicjnkgbemlidlnpbnaofh` 3) Call its ping tool to verify the connection.
 ```
 
 The server needs two things:
 
+- the token, saved once with `pair`. Every Pixmeter MCP server on the machine reads it from `~/.pixmeter/mcp-token` at each connection, so the agent's configuration never holds it. (`PIXMETER_MCP_TOKEN` in the configuration still works.)
 - `--extension-id`: the Pixmeter extension ID, `bkgdfebicmlicjnkgbemlidlnpbnaofh` for both the store version and unpacked builds.
-- `PIXMETER_MCP_TOKEN`: the token from the copied prompt.
+
+If Pixmeter gets a new token (reinstalled, another browser profile), the popover shows only the `pair` command: run it in a terminal and Pixmeter reconnects within seconds, with no agent restart.
 
 ## Configuration examples
 
@@ -60,8 +63,7 @@ With a local build:
         "/path/to/ruler/packages/mcp-server/dist/cli.js",
         "--extension-id",
         "bkgdfebicmlicjnkgbemlidlnpbnaofh"
-      ],
-      "env": { "PIXMETER_MCP_TOKEN": "<token>" }
+      ]
     }
   }
 }
@@ -73,7 +75,7 @@ Any MCP client that can start a stdio server works. Give it:
 
 - command: `node`
 - arguments: `/path/to/ruler/packages/mcp-server/dist/cli.js --extension-id bkgdfebicmlicjnkgbemlidlnpbnaofh`
-- environment variable: `PIXMETER_MCP_TOKEN=<token>`
+- the token: run `npx -y @pixmeter/mcp-server@^3.3.0 pair <token>` once
 
 After adding it, ask the agent to call the `ping` tool to check the connection.
 
@@ -178,6 +180,6 @@ You can run several agents (for example several Claude sessions) against the sam
 - **Stays on Waiting for agent**: the server is not running. Check that the agent started it (its MCP list or logs), that the path to `cli.js` is right and that Node 18+ is installed.
 - **The server exits at once**: port 47347 is held by something that is not a compatible Pixmeter hub (for example an older `@pixmeter/mcp-server`; current copies join each other by themselves), the token is missing or malformed, or `--extension-id` is missing. The server prints the reason.
 - **A stuck or old hub**: a newer server takes over from an older hub by itself, and a hub that no longer answers is ended by the next server that starts. To free port 47347 by hand, run `npx @pixmeter/mcp-server stop`.
-- **The connection is refused**: the token in the agent's configuration does not match the one Pixmeter shows, or the extension ID is wrong. Copy the prompt again and update the configuration. After a refusal, press **Connect** again.
+- **The connection is refused (bad token)**: Pixmeter's token changed. Run the `pair` command the popover shows; it retries every few seconds and connects on its own. If it still fails, the running server is older than 3.3.0: restart the agent's Pixmeter MCP server. A wrong extension ID needs the configuration fixed.
 - **MCP out of date**: the server is older than the extension expects. Rebuild it or restart your agent so it starts the new version.
 - **"Pixmeter is not active on this tab."**: turn Pixmeter on in that tab; the agent only reaches tabs where it is on.

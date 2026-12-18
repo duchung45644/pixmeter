@@ -35,15 +35,18 @@ Chương trình sau khi build là `packages/mcp-server/dist/cli.js`.
 Prompt được sao chép có dạng:
 
 ```
-Add the Pixmeter MCP server to this agent. Command: npx -y @pixmeter/mcp-server --extension-id bkgdfebicmlicjnkgbemlidlnpbnaofh
-with environment variable PIXMETER_MCP_TOKEN=<token> (stdio transport, requires Node 18 or newer).
-After adding it, call its ping tool to verify the connection.
+Connect this agent to the Pixmeter browser extension (requires Node 18 or newer).
+1) Run this once in a terminal: `npx -y @pixmeter/mcp-server@^3.3.0 pair <token>`
+2) Add an MCP server (stdio transport, no environment variables needed) with the command
+`npx -y @pixmeter/mcp-server@^3.3.0 --extension-id bkgdfebicmlicjnkgbemlidlnpbnaofh` 3) Call its ping tool to verify the connection.
 ```
 
 Máy chủ cần hai thông tin:
 
+- mã ghép nối, lưu một lần bằng lệnh `pair`. Mọi máy chủ MCP Pixmeter trên máy đọc lại mã từ `~/.pixmeter/mcp-token` mỗi lần kết nối, nên cấu hình của agent không chứa mã. (`PIXMETER_MCP_TOKEN` trong cấu hình vẫn dùng được.)
 - `--extension-id`: ID của tiện ích Pixmeter, là `bkgdfebicmlicjnkgbemlidlnpbnaofh` cho cả bản trên store lẫn bản build giải nén.
-- `PIXMETER_MCP_TOKEN`: mã ghép nối lấy từ prompt đã sao chép.
+
+Khi Pixmeter có mã mới (cài lại, hồ sơ trình duyệt khác), popover chỉ hiện lệnh `pair`: chạy lệnh đó trong terminal là Pixmeter tự kết nối lại sau vài giây, không cần khởi động lại agent.
 
 ## Ví dụ cấu hình
 
@@ -60,8 +63,7 @@ Dùng bản build cục bộ:
         "/path/to/ruler/packages/mcp-server/dist/cli.js",
         "--extension-id",
         "bkgdfebicmlicjnkgbemlidlnpbnaofh"
-      ],
-      "env": { "PIXMETER_MCP_TOKEN": "<token>" }
+      ]
     }
   }
 }
@@ -73,7 +75,7 @@ Mọi ứng dụng MCP khởi động được máy chủ stdio đều dùng đ�
 
 - lệnh: `node`
 - tham số: `/path/to/ruler/packages/mcp-server/dist/cli.js --extension-id bkgdfebicmlicjnkgbemlidlnpbnaofh`
-- biến môi trường: `PIXMETER_MCP_TOKEN=<token>`
+- mã ghép nối: chạy `npx -y @pixmeter/mcp-server@^3.3.0 pair <token>` một lần
 
 Sau khi thêm, hãy bảo agent gọi công cụ `ping` để kiểm tra kết nối.
 
@@ -178,6 +180,6 @@ Bạn có thể chạy nhiều agent (ví dụ nhiều phiên Claude) trên cùn
 - **Cứ ở trạng thái Đang chờ agent**: máy chủ chưa chạy. Kiểm tra agent đã khởi động nó chưa (danh sách MCP hoặc log của agent), đường dẫn tới `cli.js` có đúng không và máy đã có Node 18 trở lên chưa.
 - **Máy chủ thoát ngay**: cổng 47347 đang bị một chương trình khác giữ mà không phải hub Pixmeter tương thích (ví dụ bản `@pixmeter/mcp-server` cũ; các bản mới tự nối vào nhau), thiếu mã hoặc mã sai định dạng, hoặc thiếu `--extension-id`. Máy chủ sẽ in ra lý do.
 - **Hub bị treo hoặc là bản cũ**: server bản mới hơn tự thay hub bản cũ, còn hub không trả lời nữa sẽ bị server khởi động sau tắt đi. Muốn giải phóng cổng 47347 bằng tay, chạy `npx @pixmeter/mcp-server stop`.
-- **Kết nối bị từ chối**: mã trong cấu hình của agent không khớp với mã Pixmeter đang hiện, hoặc sai ID tiện ích. Sao chép lại prompt và cập nhật cấu hình. Sau khi bị từ chối, bấm **Kết nối** lại.
+- **Kết nối bị từ chối (bad token)**: mã của Pixmeter đã đổi. Chạy lệnh `pair` mà popover hiện ra; Pixmeter tự thử lại vài giây một lần và tự kết nối. Nếu vẫn lỗi, server đang chạy cũ hơn 3.3.0: khởi động lại server MCP Pixmeter của agent. Sai ID tiện ích thì cần sửa lại cấu hình.
 - **MCP đã lỗi thời**: máy chủ cũ hơn phiên bản tiện ích yêu cầu. Build lại hoặc khởi động lại agent để nó chạy bản mới.
 - **"Pixmeter is not active on this tab."**: bật Pixmeter trên tab đó; agent chỉ làm việc được với những tab đang bật Pixmeter.

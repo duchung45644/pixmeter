@@ -30,7 +30,8 @@ If the port is taken the server must exit with a clear error. There is no port r
 2. **Pairing token.** The extension creates the token once, the first time the user presses
    Connect: 32 bytes from `crypto.getRandomValues`, unpadded base64url (43 chars, `TOKEN_RE`),
    stored in `chrome.storage.local` (`mcpToken`). It only reaches the user inside the copy prompt,
-   which passes it as the env var `PIXMETER_MCP_TOKEN`. The server compares it in constant time
+   which has the user save it with `pixmeter-mcp pair` (older setups pass it as the env var
+   `PIXMETER_MCP_TOKEN`). The server compares it in constant time
    (`crypto.timingSafeEqual` on equal-length buffers). Wrong token or wrong `protocol` → send
    `reject` and close. The token stops another local process that grabs the port first from
    posing as the server, and the Origin stops web pages.
@@ -180,12 +181,17 @@ undo / redo history (Ctrl+Z). Rule and inline style edits (`apply_styles`, `add_
 `connectPrompt(token, extensionId)` builds the text the user pastes into the agent, for example:
 
 ```
-Add the Pixmeter MCP server to this agent. Command: npx -y @pixmeter/mcp-server --extension-id <id>
-with environment variable PIXMETER_MCP_TOKEN=<token> (stdio transport, requires Node 18 or newer).
-After adding it, call its ping tool to verify the connection.
+Connect this agent to the Pixmeter browser extension (requires Node 18 or newer).
+1) Run this once in a terminal: `npx -y @pixmeter/mcp-server@^3.3.0 pair <token>`
+2) Add an MCP server (stdio transport, no environment variables needed) with the command
+`npx -y @pixmeter/mcp-server@^3.3.0 --extension-id <id>` 3) Call its ping tool to verify the connection.
 ```
 
-The server reads `PIXMETER_MCP_TOKEN` and `--extension-id` (and an optional `--port`).
+`pair` writes the token to `~/.pixmeter/mcp-token` (0600; `PIXMETER_TOKEN_FILE` overrides the
+path). The server reads `--extension-id` (and an optional `--port`) and accepts the saved token or
+`PIXMETER_MCP_TOKEN`, reading the file again at every extension `hello` and agent join, so a new
+token needs no restart. When the extension is refused for its token, its pages show only
+`pairCommand(token)` and poke the socket every 3 s.
 
 ## Server (`packages/mcp-server`)
 
@@ -219,8 +225,7 @@ Agent config for a local build (e.g. `.mcp.json` / Claude Desktop):
   "mcpServers": {
     "Pixmeter": {
       "command": "node",
-      "args": ["/path/to/ruler/packages/mcp-server/dist/cli.js", "--extension-id", "<id>"],
-      "env": { "PIXMETER_MCP_TOKEN": "<token>" }
+      "args": ["/path/to/ruler/packages/mcp-server/dist/cli.js", "--extension-id", "<id>"]
     }
   }
 }
@@ -228,6 +233,6 @@ Agent config for a local build (e.g. `.mcp.json` / Claude Desktop):
 
 ## Several agent sessions
 
-Any number of agent sessions can share one browser. The first `pixmeter-mcp` process becomes the **hub**: it listens on the port and holds the extension's WebSocket. A later process finds the port taken and joins the hub as a session on `ws://127.0.0.1:<port>/agent` (first frame `hello` with the same token; a request that carries an `Origin` header, which every web page does, is refused). When the hub's own agent exits while other sessions are joined, the hub process keeps serving them and exits about 2 s after the last one leaves (at most 10 s after SIGINT/SIGTERM). If the hub process dies, one of the remaining sessions takes over (retrying with backoff from 500 ms to 5 s), and the extension reconnects on its own. Commands sent during the handover wait up to about 5 s for it; a new hub that took over from one holding the extension, or a hub whose extension just dropped, waits up to about 5 s for the extension before answering "not connected" (then "reconnecting; retry in a few seconds"). The `hello` frame may carry `claims` (tab ids the session owned under the previous hub) so tab ownership survives the handover; the first session to claim a tab keeps it. A session whose token differs from the hub's is refused with `reject` (`bad token`) and told to use the same `PIXMETER_MCP_TOKEN` in every agent config; startup retries a few times before giving up on a busy or restarting hub.
+Any number of agent sessions can share one browser. The first `pixmeter-mcp` process becomes the **hub**: it listens on the port and holds the extension's WebSocket. A later process finds the port taken and joins the hub as a session on `ws://127.0.0.1:<port>/agent` (first frame `hello` with the same token; a request that carries an `Origin` header, which every web page does, is refused). When the hub's own agent exits while other sessions are joined, the hub process keeps serving them and exits about 2 s after the last one leaves (at most 10 s after SIGINT/SIGTERM). If the hub process dies, one of the remaining sessions takes over (retrying with backoff from 500 ms to 5 s), and the extension reconnects on its own. Commands sent during the handover wait up to about 5 s for it; a new hub that took over from one holding the extension, or a hub whose extension just dropped, waits up to about 5 s for the extension before answering "not connected" (then "reconnecting; retry in a few seconds"). The `hello` frame may carry `claims` (tab ids the session owned under the previous hub) so tab ownership survives the handover; the first session to claim a tab keeps it. A session whose token differs from the hub's is refused with `reject` (`bad token`) and told to run `pair` with the token Pixmeter shows; startup retries a few times before giving up on a busy or restarting hub.
 
 A tab belongs to the first session that sends a command for it (or opens it with `open_tab`). Another session that targets it gets the error "Tab N is in use by another agent session…" and should `open_tab` its own. `list_tabs` adds `owner` (`you`, `other` or `null`) to each tab. A session's tabs are released when it ends or when a call finds the tab closed.

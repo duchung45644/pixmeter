@@ -11,7 +11,7 @@ import McpPopover from './McpPopover.svelte';
 vi.mock('../../lib/ext/messaging', async (orig) => ({
   ...(await orig<typeof import('../../lib/ext/messaging')>()),
   sendToBackground: vi.fn(async (type: string) =>
-    type === 'mcp_prompt' ? 'PROMPT PIXMETER_MCP_TOKEN=x' : undefined,
+    type === 'mcp_prompt' ? { prompt: 'PROMPT pair x', pair: 'PAIR x' } : undefined,
   ),
 }));
 vi.mock('../../lib/ext/clipboard', () => ({ copyText: vi.fn(async () => true) }));
@@ -63,11 +63,14 @@ it('opening while waiting pokes the socket; Retry now pokes again', async () => 
   expect(sendToBackground).toHaveBeenCalledWith('mcp_poke');
 });
 
-it('rejected shows why, the prompt and a Retry that reconnects', async () => {
+it('rejected shows why, only the pair command, and a Retry that reconnects', async () => {
   setStatus({ ...IDLE_STATUS, intent: true, rejected: true, rejectReason: 'bad token' });
   await open();
   expect(document.querySelector('[data-mcp-rejected]')!.textContent).toContain('rejectedToken');
   expect(document.querySelector('[data-mcp-reject-reason]')!.textContent).toBe('bad token');
+  await vi.waitFor(() =>
+    expect(document.querySelector('[data-mcp-prompt]')?.textContent).toBe('PAIR x'),
+  );
   expect(document.querySelector('[data-mcp-waiting]')).toBeNull();
   document.querySelector<HTMLButtonElement>('[data-action="mcp-retry"]')!.click();
   expect(sendToBackground).toHaveBeenCalledWith('mcp_connect');
@@ -76,7 +79,7 @@ it('rejected shows why, the prompt and a Retry that reconnects', async () => {
 it('idle: prompt with copy and a connect button', async () => {
   await open();
   document.querySelector<HTMLButtonElement>('[data-action="mcp-copy"]')!.click();
-  expect(copyText).toHaveBeenCalledWith('PROMPT PIXMETER_MCP_TOKEN=x');
+  expect(copyText).toHaveBeenCalledWith('PROMPT pair x');
   document.querySelector<HTMLButtonElement>('[data-action="mcp-connect"]')!.click();
   expect(sendToBackground).toHaveBeenCalledWith('mcp_connect');
 });

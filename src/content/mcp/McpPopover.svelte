@@ -4,18 +4,18 @@
   import { sendToBackground } from '../../lib/ext/messaging';
   import McpPrompt from '../../ui/McpPrompt.svelte';
   import { onMount } from 'svelte';
-  import { isProtocolReject } from '../../lib/mcp/status';
+  import { isProtocolReject, RETRY_REJECTED_MS } from '../../lib/mcp/status';
   import { mcp, pokeSocket, setStatus } from './dock.svelte';
 
   // port of renderMcpPopover (content.js:31171), without agent logos (Q7 b)
   const s = $derived(mcp.status);
-  let prompt = $state<string | null>(null);
+  let setup = $state<{ prompt: string; pair: string } | null>(null);
   let busy = $state(false);
 
   $effect(() => {
-    if (s.connected || prompt) return;
+    if (s.connected || setup) return;
     void sendToBackground('mcp_prompt').then(
-      (p) => (prompt = p ?? null),
+      (p) => (setup = p ?? null),
       () => {},
     );
   });
@@ -23,6 +23,13 @@
   // opened while backing off: dial now rather than after the next timer (the agent may be up)
   onMount(() => {
     if (mcp.status.waiting) void pokeSocket();
+  });
+
+  // refused for the token: try again every few seconds, so running `pair` is all it takes
+  $effect(() => {
+    if (!s.rejected || !s.intent || isProtocolReject(s)) return;
+    const t = setInterval(() => void pokeSocket(), RETRY_REJECTED_MS);
+    return () => clearInterval(t);
   });
 
   async function run(type: 'mcp_connect' | 'mcp_disconnect') {
@@ -97,7 +104,9 @@
     {#if s.rejectReason}
       <div class="font-mono text-fg-muted" data-mcp-reject-reason>{s.rejectReason}</div>
     {/if}
-    {#if prompt && !isProtocolReject(s)}<McpPrompt {prompt} />{/if}
+    {#if setup && !isProtocolReject(s)}
+      <McpPrompt prompt={setup.pair} hint={i18n.t('mcp.pairHint')} />
+    {/if}
     <div class="flex gap-2">
       <button
         type="button"
@@ -115,7 +124,7 @@
       >
     </div>
   {:else}
-    {#if prompt}<McpPrompt {prompt} />{/if}
+    {#if setup}<McpPrompt prompt={setup.prompt} />{/if}
     {#if s.waiting}
       <div class="flex items-baseline justify-between gap-2 text-fg-muted" data-mcp-waiting>
         <span>{i18n.t('mcp.waitingForAgent')}</span>

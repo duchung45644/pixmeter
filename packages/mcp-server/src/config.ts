@@ -2,11 +2,13 @@
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { MCP_PORT, TOKEN_RE } from './protocol.gen.ts';
+import { savedOrEnv } from './token.ts';
 
 export const EXTENSION_ID_RE = /^[a-p]{32}$/;
 
 export interface CliConfig {
-  token: string;
+  /** The saved token (pixmeter-mcp pair), then PIXMETER_MCP_TOKEN; read again at each connection. */
+  token: () => readonly string[];
   extensionId: string;
   port: number;
   /** Shown next to the agent in Pixmeter: --name, PIXMETER_SESSION_NAME, or the project folder. */
@@ -40,11 +42,12 @@ export function parseConfig(
   if (!EXTENSION_ID_RE.test(extensionId))
     throw new Error('--extension-id <32 letters a-p> is required (copy it from Pixmeter).');
   // PIXELLENS_MCP_TOKEN: the name before the rename to Pixmeter, still read for old configs
-  const token = env.PIXMETER_MCP_TOKEN ?? env.PIXELLENS_MCP_TOKEN ?? '';
-  if (!TOKEN_RE.test(token))
+  const envToken = env.PIXMETER_MCP_TOKEN ?? env.PIXELLENS_MCP_TOKEN;
+  if (envToken && !TOKEN_RE.test(envToken))
     throw new Error(
-      'Environment variable PIXMETER_MCP_TOKEN must hold the token copied from Pixmeter.',
+      'PIXMETER_MCP_TOKEN does not hold a Pixmeter token. Remove it and run the pair command Pixmeter shows.',
     );
+  const token = savedOrEnv(envToken);
   const port = parsePort(argv);
   const label = (arg('--name') ?? env.PIXMETER_SESSION_NAME ?? basename(cwd)).trim().slice(0, 80);
   return { token, extensionId, port, label };

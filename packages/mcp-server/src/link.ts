@@ -16,6 +16,7 @@ import {
 import type { Caller } from './caller.ts';
 import type { AgentFrame, HubFrame } from './hub.ts';
 import { Hub, isTabless } from './hub.ts';
+import { tokensOf, type TokenSource } from './token.ts';
 import { endProcess, looksLikeHub, readLock, removeLock, writeLock } from './lock.ts';
 import {
   CALL_TIMEOUT_MS,
@@ -33,8 +34,8 @@ export const NO_HUB = (port: number) =>
   `Port ${port} on ${MCP_HOST} is held by something that is not a Pixmeter MCP hub this version can join ` +
   '(an older @pixmeter/mcp-server?). Run `npx @pixmeter/mcp-server stop` (or stop it yourself), then try again.';
 export const HUB_TOKEN = (port: number) =>
-  `A Pixmeter MCP hub is already running on port ${port} with a different PIXMETER_MCP_TOKEN. ` +
-  'Give every agent config the same token (the one Pixmeter shows now), then restart the agents.';
+  `A Pixmeter MCP hub is already running on port ${port} with a different token. ` +
+  'Run the pair command Pixmeter shows (`npx -y @pixmeter/mcp-server pair <token>`), then restart this MCP server.';
 export const HUB_BUSY = (port: number) =>
   `The Pixmeter MCP hub on port ${port} is busy or restarting and did not let this session join. ` +
   'Restart this MCP server in a few seconds; if it keeps happening, run `npx @pixmeter/mcp-server stop` first.';
@@ -87,7 +88,7 @@ class Remote implements Caller {
   /** Join the hub; rejects when there is no compatible hub on the port. */
   static join(
     port: number,
-    token: string,
+    token: TokenSource,
     client: AgentInfo | null,
     claims: readonly number[],
     onClose: () => void,
@@ -120,7 +121,7 @@ class Remote implements Caller {
         ws.send(
           JSON.stringify({
             type: 'hello',
-            token,
+            token: tokensOf(token)[0] ?? '',
             client,
             claims: [...claims],
           } satisfies AgentFrame),
@@ -174,8 +175,8 @@ class Remote implements Caller {
   }
 
   /** Ask the hub to give up the port; it closes this connection when it does. */
-  askToStop(token: string): void {
-    this.#send({ type: 'stop', token });
+  askToStop(token: TokenSource): void {
+    this.#send({ type: 'stop', token: tokensOf(token)[0] ?? '' });
   }
 
   close(): void {
@@ -215,7 +216,6 @@ class Remote implements Caller {
 }
 
 export interface LinkOptions extends Omit<BridgeOptions, 'onChange'> {
-  token: string;
   /** First wait between attempts to take over or rejoin after the hub went away (doubles to 5s). */
   retryMs?: number;
   /** How long a call waits for a handover to finish before it fails. */

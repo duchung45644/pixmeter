@@ -60,7 +60,8 @@ export interface BackgroundApi {
   /** Waiting to retry: dial now instead of after the backoff (popover opened, Retry now). */
   mcp_poke(): McpStatus;
   /** Copy prompt with the pairing token; null unless asked by an extension page or a Pixmeter tab. */
-  mcp_prompt(): string | null;
+  /** The setup prompt for the agent, and the pair command alone (a new token). */
+  mcp_prompt(): { prompt: string; pair: string } | null;
   /** get_screenshot: the sender's visible tab as PNG, longest side ≤ 2000 px (Q6 a). */
   capture_for_ai(): AiCapture;
 }

@@ -9,7 +9,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
-import { Bridge, tokenMatches, type ExtensionInfo } from './bridge.ts';
+import { Bridge, tokenAccepted, type ExtensionInfo } from './bridge.ts';
 import type { Caller } from './caller.ts';
 import {
   HANDSHAKE_TIMEOUT_MS,
@@ -21,6 +21,7 @@ import {
   type CallOutcome,
   type McpType,
 } from './protocol.gen.ts';
+import type { TokenSource } from './token.ts';
 
 /** Frames between a session process and the hub (not the extension protocol). */
 export type AgentFrame =
@@ -193,7 +194,7 @@ export class Hub {
   }
 
   /** Serve one agent process that connected to /agent. */
-  serve(ws: WebSocket, token: string, handshakeMs = HANDSHAKE_TIMEOUT_MS): void {
+  serve(ws: WebSocket, token: TokenSource, handshakeMs = HANDSHAKE_TIMEOUT_MS): void {
     let session: (Caller & { end(): void }) | null = null;
     const send = (f: HubFrame) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(f));
     const handshake = setTimeout(() => ws.close(), handshakeMs);
@@ -210,7 +211,7 @@ export class Hub {
       }
       if (f.type === 'stop') {
         clearTimeout(handshake);
-        if (!tokenMatches(token, f.token)) {
+        if (!tokenAccepted(token, f.token)) {
           send({ type: 'reject', reason: 'bad token' });
           ws.close();
           return;
@@ -224,7 +225,7 @@ export class Hub {
       if (!session) {
         if (f.type !== 'hello') return;
         clearTimeout(handshake);
-        if (!tokenMatches(token, f.token)) {
+        if (!tokenAccepted(token, f.token)) {
           send({ type: 'reject', reason: 'bad token' });
           ws.close();
           return;

@@ -68,6 +68,11 @@ export function generateToken(): string {
 }
 /** npm package of the server in packages/mcp-server, named in the copy prompt (Q8 b). */
 export const MCP_PACKAGE = '@pixmeter/mcp-server';
+/**
+ * The package as the prompts name it: the range keeps npx from running an older copy it cached
+ * (one without `pair`). Raise it when a prompt starts to rely on something newer.
+ */
+export const MCP_PACKAGE_SPEC = `${MCP_PACKAGE}@^3.3.0`;
 
 // ---------------------------------------------------------------- frames
 
@@ -1363,12 +1368,20 @@ export function validateCall(type: string, payload: unknown): Validated {
   }
 }
 
-/** The text the user pastes into the agent: package, token and extension id (decision Q3 a). */
+/** Saves the token for every Pixmeter MCP server on the machine; no restart needed after it. */
+export const pairCommand = (token: string): string => `npx -y ${MCP_PACKAGE_SPEC} pair ${token}`;
+
+/**
+ * The text the user pastes into the agent. The token goes to a file through `pair`, not into the
+ * agent config, so a new token later is one command and no config edit (decision Q3 a, revised).
+ */
 export function connectPrompt(token: string, extensionId: string, port = MCP_PORT): string {
+  const portArg = port === MCP_PORT ? '' : ` --port ${port}`;
   return (
-    `Add the Pixmeter MCP server to this agent. Command: npx -y ${MCP_PACKAGE} ` +
-    `--extension-id ${extensionId}${port === MCP_PORT ? '' : ` --port ${port}`} ` +
-    `with environment variable PIXMETER_MCP_TOKEN=${token} (stdio transport, requires Node 18 or newer). ` +
-    'After adding it, call its ping tool to verify the connection.'
+    'Connect this agent to the Pixmeter browser extension (requires Node 18 or newer). ' +
+    `1) Run this once in a terminal: \`${pairCommand(token)}\` ` +
+    '2) Add an MCP server (stdio transport, no environment variables needed) with the command ' +
+    `\`npx -y ${MCP_PACKAGE_SPEC} --extension-id ${extensionId}${portArg}\` ` +
+    '3) Call its ping tool to verify the connection.'
   );
 }

@@ -121,8 +121,15 @@ describe('prompt', () => {
   const id = browser.runtime.id;
   it('goes to the settings page and to Pixmeter tabs only', async () => {
     const page = { id, url: browser.runtime.getURL('/options.html') };
-    expect(await prompt(page)).toContain('PIXMETER_MCP_TOKEN=');
-    expect(await prompt({ id, tab: { id: 1 } as never, frameId: 0 })).toContain('--extension-id');
+    const r = await prompt(page);
+    const saved = await mcpToken.getValue();
+    expect(r).toEqual({
+      prompt: expect.stringContaining(`pair ${saved}`),
+      pair: `npx -y @pixmeter/mcp-server@^3.3.0 pair ${saved}`,
+    });
+    expect((await prompt({ id, tab: { id: 1 } as never, frameId: 0 }))?.prompt).toContain(
+      '--extension-id',
+    );
     expect(await prompt({ id, tab: { id: 2 } as never, frameId: 0 })).toBeNull();
     expect(await prompt({ id, tab: { id: 1 } as never, frameId: 3 })).toBeNull();
     expect(await prompt({ id: 'other', url: page.url })).toBeNull();

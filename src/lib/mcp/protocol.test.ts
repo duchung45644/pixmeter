@@ -465,8 +465,9 @@ describe('validateCall', () => {
 
 it('puts the token and extension id in the prompt', () => {
   const p = connectPrompt('T'.repeat(43), 'abcdef');
-  expect(p).toContain('npx -y @pixmeter/mcp-server --extension-id abcdef');
-  expect(p).toContain(`PIXMETER_MCP_TOKEN=${'T'.repeat(43)}`);
+  expect(p).toContain('`npx -y @pixmeter/mcp-server@^3.3.0 --extension-id abcdef`');
+  expect(p).toContain(`\`npx -y @pixmeter/mcp-server@^3.3.0 pair ${'T'.repeat(43)}\``);
+  expect(p).not.toContain('PIXMETER_MCP_TOKEN'); // the agent config holds no token
 });
 
 describe('pseudo-elements, cross-tab compare and the new commands', () => {

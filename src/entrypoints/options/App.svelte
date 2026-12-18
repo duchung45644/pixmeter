@@ -6,7 +6,12 @@
   import Dialog from '../../ui/Dialog.svelte';
   import McpPrompt from '../../ui/McpPrompt.svelte';
   import { MIN_MCP_SERVER_VERSION } from '../../lib/mcp/protocol';
-  import { IDLE_STATUS, isProtocolReject, type McpStatus } from '../../lib/mcp/status';
+  import {
+    IDLE_STATUS,
+    isProtocolReject,
+    RETRY_REJECTED_MS,
+    type McpStatus,
+  } from '../../lib/mcp/status';
   import { handleMessages, sendToBackground } from '../../lib/ext/messaging';
   import type { ColorFormat } from '../../lib/style/color';
   import { clearAllPersistedEdits } from '../../lib/edit/persist-key';
@@ -29,7 +34,7 @@
   let loaded = $state(false);
   let confirming = $state(false);
   let mcp = $state<McpStatus>(IDLE_STATUS);
-  let prompt = $state<string | null>(null);
+  let setup = $state<{ prompt: string; pair: string } | null>(null);
   let outdatedOpen = $state(false);
   let tourQueued = $state(false);
   /** "Let the agent turn Pixmeter on": the stored switch, shown on only while <all_urls> is granted. */
@@ -64,11 +69,21 @@
     if (s) mcp = s;
   };
   $effect(() => {
-    if (!showPrompt || prompt) return;
+    if (!showPrompt || setup) return;
     void sendToBackground('mcp_prompt').then(
-      (p) => (prompt = p ?? null),
+      (p) => (setup = p ?? null),
       () => {},
     );
+  });
+  /** Refused for the token: only the pair command is needed, and the next try comes soon after. */
+  const tokenRejected = $derived(mcp.intent && mcp.rejected && !isProtocolReject(mcp));
+  $effect(() => {
+    if (!tokenRejected) return;
+    const t = setInterval(
+      () => void sendToBackground('mcp_poke').then(setMcp, () => {}),
+      RETRY_REJECTED_MS,
+    );
+    return () => clearInterval(t);
   });
   async function toggleMcp() {
     setMcp(
@@ -246,8 +261,14 @@
         >
       </div>
     {/if}
-    {#if showPrompt && prompt}
-      <div class="px-4 py-3"><McpPrompt {prompt} /></div>
+    {#if showPrompt && setup}
+      <div class="px-4 py-3">
+        {#if tokenRejected}
+          <McpPrompt prompt={setup.pair} hint={i18n.t('mcp.pairHint')} />
+        {:else}
+          <McpPrompt prompt={setup.prompt} />
+        {/if}
+      </div>
     {/if}
     {#snippet autoControl()}
       <button

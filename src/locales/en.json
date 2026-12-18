@@ -455,8 +455,9 @@
     "sessionNoTabs": "no tab yet",
     "waitingForAgent": "Waiting for your agent…",
     "rejected": "Agent refused",
-    "rejectedToken": "The MCP server refused the pairing token. Paste this prompt into your agent again (or match PIXMETER_MCP_TOKEN), then retry.",
+    "rejectedToken": "Pixmeter's pairing token changed (for example after reinstalling). Run this command once in a terminal: Pixmeter reconnects by itself, no agent restart needed. If it still fails, restart the agent's Pixmeter MCP server.",
     "rejectedProtocol": "The MCP server speaks a different protocol version. Update the extension or the MCP server.",
+    "pairHint": "Run in a terminal:",
     "retry": "Retry",
     "retryNow": "Retry now"
   },

@@ -5,7 +5,7 @@
   import { copyText } from '../lib/ext/clipboard';
 
   /** The copy prompt (with the pairing token) for the agent, and its copy button (10.07). */
-  let { prompt }: { prompt: string } = $props();
+  let { prompt, hint }: { prompt: string; hint?: string } = $props();
   let copied = $state(false);
   let timer = 0;
   $effect(() => () => clearTimeout(timer));
@@ -19,7 +19,7 @@
 </script>
 
 <div class="flex flex-col gap-1.5">
-  <span class="text-[12px] text-fg-muted">{i18n.t('mcp.connectHint')}</span>
+  <span class="text-[12px] text-fg-muted">{hint ?? i18n.t('mcp.connectHint')}</span>
   <div class="flex items-start gap-1.5">
     <code
       data-mcp-prompt

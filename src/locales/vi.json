@@ -455,8 +455,9 @@
     "sessionNoTabs": "chưa giữ tab nào",
     "waitingForAgent": "Đang chờ agent kết nối…",
     "rejected": "Agent bị từ chối",
-    "rejectedToken": "Máy chủ MCP từ chối mã ghép nối. Dán lại lời nhắc này vào agent (hoặc khớp PIXMETER_MCP_TOKEN), rồi thử lại.",
+    "rejectedToken": "Mã ghép nối của Pixmeter đã đổi (ví dụ sau khi cài lại). Chạy lệnh này một lần trong terminal: Pixmeter tự kết nối lại, không cần khởi động lại agent. Nếu vẫn lỗi, khởi động lại server MCP Pixmeter của agent.",
     "rejectedProtocol": "Máy chủ MCP dùng phiên bản giao thức khác. Hãy cập nhật tiện ích hoặc máy chủ MCP.",
+    "pairHint": "Chạy trong terminal:",
     "retry": "Thử lại",
     "retryNow": "Thử ngay"
   },

@@ -26,9 +26,11 @@ import {
   type McpType,
   type ServerFrame,
 } from './protocol.gen.ts';
+import { tokensOf, type TokenSource } from './token.ts';
 
 export interface BridgeOptions {
-  token: string;
+  /** Tokens the extension may present (read again at each connection). */
+  token: TokenSource;
   extensionId: string;
   serverVersion: string;
   port?: number;
@@ -75,13 +77,17 @@ export const RECONNECTING =
 export const REJECTED = (reason: string) =>
   /token/.test(reason)
     ? `The Pixmeter extension tried to connect but was refused (${reason}): it holds a different token ` +
-      'than this MCP server. Ask the user to copy the current setup from Pixmeter (MCP) into the agent ' +
-      'config, restart the agent, then press Connect.'
+      'than this MCP server. Ask the user to run the pair command Pixmeter shows (MCP), ' +
+      '`npx -y @pixmeter/mcp-server pair <token>`; no restart is needed.'
     : `The Pixmeter extension tried to connect but was refused (${reason}). Update the extension or ` +
       '@pixmeter/mcp-server so both speak the same protocol, then press Connect (MCP).';
 export const TIMED_OUT = (command: string, ms: number) =>
   `${command} got no answer from the extension within ${ms < 1000 ? `${ms}ms` : `${Math.round(ms / 1000)}s`}. The page may be ` +
   'busy or the browser asleep: retry once, then run ping to check that Pixmeter is connected.';
+
+/** Whether `got` is one of the tokens this process accepts now. */
+export const tokenAccepted = (source: TokenSource, got: unknown): boolean =>
+  tokensOf(source).some((t) => tokenMatches(t, got));
 
 /** Constant-time token comparison (equal-length buffers, no early exit). */
 export function tokenMatches(expected: string, got: unknown): boolean {
@@ -276,7 +282,7 @@ export class Bridge {
         const reason =
           f.protocol !== PROTOCOL
             ? `unsupported protocol (server speaks ${PROTOCOL})`
-            : !tokenMatches(this.#o.token, f.token)
+            : !tokenAccepted(this.#o.token, f.token)
               ? 'bad token'
               : null;
         if (reason) {

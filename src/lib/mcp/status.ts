@@ -69,6 +69,9 @@ export const dockState = (s: McpStatus): McpDockState =>
         ? 'waiting'
         : 'idle';
 
+/** While a page shows a token reject, it asks the socket to try again this often (after `pair`). */
+export const RETRY_REJECTED_MS = 3000;
+
 /** A protocol mismatch needs an upgrade; anything else (a bad token) needs the prompt again. */
 export const isProtocolReject = (s: McpStatus): boolean =>
   s.rejected && /protocol/i.test(s.rejectReason ?? '');

@@ -1,10 +1,14 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { afterEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { Bridge, NOT_CONNECTED, RECONNECTING, REJECTED, tokenMatches } from '../src/bridge.ts';
 import { parseConfig, VERSION } from '../src/config.ts';
 import { createMcpServer } from '../src/mcp.ts';
+import { readTokenFile, savedOrEnv, writeTokenFile } from '../src/token.ts';
 import {
   connectPrompt,
   ERR,
@@ -317,21 +321,24 @@ describe('config', () => {
   it('accepts exactly what the extension copy prompt tells the agent', () => {
     for (const port of [MCP_PORT, 5000]) {
       const prompt = connectPrompt(TOKEN, EXT_ID, port);
-      const cmd =
-        /Command: npx -y (\S+) (.*?) with environment variable PIXMETER_MCP_TOKEN=(\S+) /.exec(
-          prompt,
-        );
-      expect(cmd?.[1]).toBe('@pixmeter/mcp-server');
-      expect(
-        parseConfig(cmd![2]!.split(' '), { PIXMETER_MCP_TOKEN: cmd![3] }, '/home/me/shop'),
-      ).toEqual({ token: TOKEN, extensionId: EXT_ID, port, label: 'shop' });
+      const [pair, run] = [...prompt.matchAll(/`npx -y (\S+) ([^`]*)`/g)];
+      expect(pair?.[1]).toMatch(/^@pixmeter\/mcp-server@/);
+      expect(pair?.[2]).toBe(`pair ${TOKEN}`);
+      expect(run?.[1]).toBe(pair?.[1]);
+      const cfg = parseConfig(run![2]!.split(' '), {}, '/home/me/shop');
+      expect({ ...cfg, token: undefined }).toEqual({
+        token: undefined,
+        extensionId: EXT_ID,
+        port,
+        label: 'shop',
+      });
     }
   });
 
-  it('reads the token from PIXMETER_MCP_TOKEN and the id from --extension-id', () => {
-    expect(
-      parseConfig(['--extension-id', EXT_ID], { PIXMETER_MCP_TOKEN: TOKEN }, '/w/ruler'),
-    ).toEqual({ token: TOKEN, extensionId: EXT_ID, port: MCP_PORT, label: 'ruler' });
+  it('reads the id from --extension-id and an optional PIXMETER_MCP_TOKEN', () => {
+    const cfg = parseConfig(['--extension-id', EXT_ID], { PIXMETER_MCP_TOKEN: TOKEN }, '/w/ruler');
+    expect(cfg).toMatchObject({ extensionId: EXT_ID, port: MCP_PORT, label: 'ruler' });
+    expect(cfg.token()).toContain(TOKEN);
     // the session name: --name, then PIXMETER_SESSION_NAME, then the project folder
     const env = { PIXMETER_MCP_TOKEN: TOKEN, PIXMETER_SESSION_NAME: 'review' };
     expect(parseConfig(['--extension-id', EXT_ID], env, '/w/ruler').label).toBe('review');
@@ -340,7 +347,65 @@ describe('config', () => {
       parseConfig([`--extension-id=${EXT_ID}`, '--port', '5000'], { PIXMETER_MCP_TOKEN: TOKEN })
         .port,
     ).toBe(5000);
-    expect(() => parseConfig(['--extension-id', EXT_ID], {})).toThrow(/PIXMETER_MCP_TOKEN/);
+    expect(() => parseConfig(['--extension-id', EXT_ID], { PIXMETER_MCP_TOKEN: 'short' })).toThrow(
+      /PIXMETER_MCP_TOKEN/,
+    );
     expect(() => parseConfig([], { PIXMETER_MCP_TOKEN: TOKEN })).toThrow(/extension-id/);
+  });
+});
+
+describe('the saved token', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pixmeter-token-'));
+  const file = join(dir, 'sub', 'mcp-token');
+  beforeEach(() => {
+    process.env.PIXMETER_TOKEN_FILE = file;
+    rmSync(join(dir, 'sub'), { recursive: true, force: true });
+  });
+  afterEach(() => {
+    delete process.env.PIXMETER_TOKEN_FILE;
+  });
+
+  it('pair saves it privately and refuses anything that is not a token', () => {
+    expect(writeTokenFile(TOKEN)).toBe(file);
+    expect(readTokenFile()).toBe(TOKEN);
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(() => writeTokenFile('nope')).toThrow(/not a Pixmeter token/);
+  });
+
+  it('is read again at each call, before the one from the environment', () => {
+    const tokens = savedOrEnv(TOKEN);
+    expect(tokens()).toEqual([TOKEN]);
+    const fresh = 'C'.repeat(43);
+    writeTokenFile(fresh);
+    expect(tokens()).toEqual([fresh, TOKEN]);
+    expect(savedOrEnv(undefined)()).toEqual([fresh]);
+  });
+
+  it('a running server takes a newly paired token without a restart', async () => {
+    const fresh = 'D'.repeat(43);
+    bridge = new Bridge({
+      token: savedOrEnv(undefined),
+      extensionId: EXT_ID,
+      serverVersion: VERSION,
+      port: 0,
+    });
+    await bridge.listen();
+    const hello = async () => {
+      const ws = new WebSocket(`ws://127.0.0.1:${bridge!.port}/pixmeter`, {
+        origin: `chrome-extension://${EXT_ID}`,
+      });
+      await new Promise((r) => ws.once('open', r));
+      ws.send(
+        JSON.stringify({ type: 'hello', protocol: PROTOCOL, token: fresh, extVersion: '2.0.0' }),
+      );
+      const f = await new Promise<{ type: string }>((r) =>
+        ws.once('message', (d) => r(JSON.parse(d.toString()) as { type: string })),
+      );
+      ws.terminate();
+      return f.type;
+    };
+    expect(await hello()).toBe('reject');
+    writeTokenFile(fresh);
+    expect(await hello()).toBe('welcome');
   });
 });

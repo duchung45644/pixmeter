@@ -7,6 +7,7 @@ import { browser, type Browser } from '#imports';
 import {
   CALL_TIMEOUT_MS,
   connectPrompt,
+  pairCommand,
   ERR,
   SLOW_TIMEOUT_MS,
   SLOW_TYPES,
@@ -235,14 +236,16 @@ export async function disconnect(): Promise<McpStatus> {
  * Prompt with the token (Q3 a), only for our own pages: the settings page (no tab) or the top
  * frame of a tab where Pixmeter is on (the dock popover).
  */
-export async function prompt(sender: Browser.runtime.MessageSender): Promise<string | null> {
+export async function prompt(
+  sender: Browser.runtime.MessageSender,
+): Promise<{ prompt: string; pair: string } | null> {
   if (sender.id !== browser.runtime.id) return null;
   const tabId = sender.tab?.id;
   if (tabId === undefined) {
     if (!sender.url?.startsWith(browser.runtime.getURL('/'))) return null;
   } else if (sender.frameId !== 0 || !(await isPixmeterTab(tabId))) return null;
   const token = (await mcpToken.getValue()) ?? (await ensureToken());
-  return connectPrompt(token, browser.runtime.id);
+  return { prompt: connectPrompt(token, browser.runtime.id), pair: pairCommand(token) };
 }
 
 /** Worker start: reconnect when the user left MCP on (10.04); follow changes from elsewhere. */
