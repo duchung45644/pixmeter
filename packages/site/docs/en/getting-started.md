@@ -17,11 +17,11 @@ corepack pnpm install
 corepack pnpm build
 ```
 
-The build lands in `.output/chrome-mv3`. Then:
+The build lands in `.output/pixmeter-mv3`. Then:
 
 1. Open `edge://extensions` (or `chrome://extensions`).
 2. Turn on **Developer mode**.
-3. Choose **Load unpacked** and pick the `.output/chrome-mv3` folder.
+3. Choose **Load unpacked** and pick the `.output/pixmeter-mv3` folder.
 
 The build carries the Edge Add-ons key, so the extension ID is always `bkgdfebicmlicjnkgbemlidlnpbnaofh`, the same as the store version. This matters when you connect an AI agent (see [MCP](mcp.md)).
 

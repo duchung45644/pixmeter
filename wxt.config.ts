@@ -11,8 +11,9 @@ export default defineConfig({
   modules: ['@wxt-dev/module-svelte', '@wxt-dev/i18n/module'],
   vite: () => ({ plugins: [tailwindcss()], css: { postcss: { plugins: [shadowDomCss()] } } }),
   // one package for every Chromium store (Chrome Web Store, Edge Add-ons): the files are identical
+  outDirTemplate: 'pixmeter-mv{{manifestVersion}}{{modeSuffix}}',
   zip: { artifactTemplate: '{{name}}-{{version}}.zip' },
-  webExt: { disabled: true }, // không tự mở Chrome; load .output/chrome-mv3-dev vào Edge một lần, WXT tự reload
+  webExt: { disabled: true }, // không tự mở Chrome; load .output/pixmeter-mv3-dev vào Edge một lần, WXT tự reload
   manifest: {
     name: '__MSG_extName__',
     description: '__MSG_extDescription__',

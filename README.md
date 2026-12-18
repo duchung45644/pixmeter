@@ -10,11 +10,11 @@ Cần Node ≥ 22.12 và pnpm (qua corepack).
 
 ```sh
 corepack pnpm install
-corepack pnpm build        # ra .output/chrome-mv3
-corepack pnpm dev          # bản dev, tự reload: .output/chrome-mv3-dev
+corepack pnpm build        # ra .output/pixmeter-mv3
+corepack pnpm dev          # bản dev, tự reload: .output/pixmeter-mv3-dev
 ```
 
-Nạp vào Edge/Chrome: `edge://extensions` → bật Developer mode → **Load unpacked** → chọn `.output/chrome-mv3`.
+Nạp vào Edge/Chrome: `edge://extensions` → bật Developer mode → **Load unpacked** → chọn `.output/pixmeter-mv3`.
 
 Bản build có `key` của Edge Add-ons nên ID luôn là `bkgdfebicmlicjnkgbemlidlnpbnaofh` (trùng bản trên store). Gói nộp store: `corepack pnpm zip` (bỏ `key`), nội dung đăng ở `docs/store/`.
 

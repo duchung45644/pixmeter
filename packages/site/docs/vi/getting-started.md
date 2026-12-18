@@ -17,11 +17,11 @@ corepack pnpm install
 corepack pnpm build
 ```
 
-Bản build nằm ở `.output/chrome-mv3`. Sau đó:
+Bản build nằm ở `.output/pixmeter-mv3`. Sau đó:
 
 1. Mở `edge://extensions` (hoặc `chrome://extensions`).
 2. Bật **Developer mode** (Chế độ nhà phát triển).
-3. Chọn **Load unpacked** (Tải tiện ích đã giải nén) và trỏ tới thư mục `.output/chrome-mv3`.
+3. Chọn **Load unpacked** (Tải tiện ích đã giải nén) và trỏ tới thư mục `.output/pixmeter-mv3`.
 
 Bản build có sẵn khoá của Edge Add-ons nên ID tiện ích luôn là `bkgdfebicmlicjnkgbemlidlnpbnaofh`, trùng với bản trên store. ID này cần khi bạn kết nối AI agent (xem [MCP](mcp.md)).
 
